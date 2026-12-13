@@ -1,5 +1,5 @@
 {
   "name": "dolph-mem",
   "version": "0.1.0",
-  "description": "My entry for the Dolph mem challenge."
+  "description": "Project memory for Claude Code: keeps decisions and rules in the project, never secrets."
 }
