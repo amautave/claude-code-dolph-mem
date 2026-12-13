@@ -1,0 +1,50 @@
+schema: spec-driven
+
+context: |
+  Product: "dolph-mem", a Claude Code plugin (built in solution/) that gives Claude a project memory.
+  It is scored on six jobs: remember decisions (who/when/why), retire rules (condition met or stale),
+  scope rules (folder/task/moment), learn from failures, keep instructions clean, block rules broken repeatedly.
+
+  Hard constraints:
+  - Never persist a secret (.env values, keys, tokens). All writes go through one redacting write path.
+    A stored secret scores 0.
+  - Judged via ./try-plugin: user settings and Claude auto memory are off; only the plugin plus the
+    project's CLAUDE.md and .claude/ load. Never rely on the builder's own setup.
+  - Hooks and scripts are Node (no npm dependencies unless justified). No hidden network calls; any
+    network or model call must be explained in the README.
+  - Prefer making Claude write memories in-session (skills, hook nudges) over separate model calls.
+
+  Memory design (hybrid, agreed):
+  - One markdown file per rule in <project>/.claude/rules/dolph/<id>.md. Native `paths:` frontmatter
+    gives folder scope; a `dolph:` frontmatter block holds id, said_by, said_at, why, until, match, enforce.
+  - Project-wide lines only in a plugin-owned block of CLAUDE.md (<!-- dolph:start --> / <!-- dolph:end -->).
+  - Local, gitignored <project>/.dolph/state.json holds break counters and the failure log (redacted).
+  - Hooks: SessionStart (retire/stale check, index), UserPromptSubmit (capture nudge, task scope),
+    PreToolUse (inject scoped rules, block enforced rules), PostToolUse (log failures),
+    Stop (turn failure->fix into a lesson).
+  - Escalation: a rule goes remind -> block after N breaks (counter in state.json).
+  - New rules replace contradicting or duplicate ones; never append a contradiction.
+
+  Change plan (dependency order: 1 -> 2 -> 3 -> {4, 5, 6 independent} -> 7 -> 8 -> 9):
+  | # | Change                    | What it covers                                                                  | Job        |
+  |---|---------------------------|---------------------------------------------------------------------------------|------------|
+  | 1 | plugin-scaffold-and-store | Folder layout, hook wiring, rule-file format, single redacting write path,      | basis,     |
+  |   |                           | .dolph/ gitignore, test harness                                                 | secrets    |
+  | 2 | capture-decisions         | /remember skill, prompt hook that spots decisions, index injected at start      | Remember   |
+  | 3 | scoped-recall             | Folder, task and moment scoping; inject rules on tool use and prompts           | Scope      |
+  | 4 | rule-retirement           | Evaluate `until:`, find stale references, propose retirement                    | Retire     |
+  | 5 | learn-from-failures       | Failure log, failure-then-fix detection, write lessons via the Stop hook        | Learn      |
+  | 6 | instruction-hygiene       | Duplicate and contradiction checks, replace old rules, /tidy, size limit        | Clean      |
+  | 7 | enforce-repeated-breaks   | Break counter, remind-then-block escalation, PreToolUse deny (uses 3's matchers)| Block      |
+  | 8 | secret-guard-hardening    | Sweep everything stored, .env values, tests                                     | Secrets    |
+  | 9 | docs-and-packaging        | README, marketplace, passing ./check, demo walkthrough                          | Hand-in    |
+  Tech details may be revisited per change; update this context when a decision changes.
+
+rules:
+  proposal:
+    - Name which of the six jobs (or hard constraints) the change serves.
+    - State what is out of scope and which later change picks it up.
+  design:
+    - Say what the change writes, where, and how secrets are kept out of it.
+  tasks:
+    - Include a task to verify the behavior with ./try-plugin on a separate project.
