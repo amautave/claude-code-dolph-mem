@@ -1,11 +1,11 @@
 {
-  "name": "never-say-it-twice",
-  "owner": { "name": "Your name" },
+  "name": "dolph-mem",
+  "owner": { "name": "Andres Tabares" },
   "plugins": [
     {
-      "name": "never-say-it-twice",
+      "name": "dolph-mem",
       "source": "./solution",
-      "description": "My entry for the Never say it twice challenge."
+      "description": "My entry for the Dolph mem challenge."
     }
   ]
 }

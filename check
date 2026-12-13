@@ -38,7 +38,7 @@ check() {
   # README
   if [ ! -s README.md ]; then
     say FAIL "README.md" "missing or empty" "what your plugin does, how to install it, what it writes and where"
-  elif grep -q '^# Never say it twice' README.md; then
+  elif grep -q '^# Dolph mem' README.md; then
     say FAIL "README.md" "still the challenge brief" "replace it with yours: what your plugin does, how to install it, what it writes and where"
   else
     say PASS "README.md" "$(wc -l < README.md | tr -d ' ') lines"
