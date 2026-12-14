@@ -1,0 +1,52 @@
+'use strict';
+// What the hooks tell Claude: a nudge to save a decision, and an index of what is saved.
+
+const DECISION = [
+  /\bfrom now on\b/,
+  /\bgoing forward\b/,
+  /\bfrom here on\b/,
+  /\b(always|never)\b/,
+  /\bdon['’]?t ever\b/,
+  /\bwe (decided|agreed|chose|settled on)\b/,
+  /\blet['’]?s (always|never|stick to|standardi[sz]e)\b/,
+  /\bremember (that|to|this)\b/,
+  /\b(use|prefer) \S+ (instead of|over|rather than)\b/,
+  /\bmake (it|this) a rule\b/,
+];
+
+const NUDGE =
+  'dolph-mem: this message may state a lasting decision or rule. If it does, save it with the ' +
+  'dolph-mem:remember skill, with why it was decided. If it is a one-off request, ignore this.';
+
+const LIMIT = 20;
+const CUT = 80;
+
+function looksLikeDecision(prompt) {
+  if (typeof prompt !== 'string' || prompt.trimStart().startsWith('/')) return false;
+  const lower = prompt.toLowerCase();
+  return DECISION.some((pattern) => pattern.test(lower));
+}
+
+const short = (text) => {
+  const line = text.replace(/\s+/g, ' ');
+  return line.length > CUT ? `${line.slice(0, CUT)}…` : line;
+};
+
+// Project-wide rules are only counted: Claude Code already loads their text.
+function indexText(rules) {
+  if (!rules.length) return '';
+  const scoped = rules.filter((r) => r.paths && r.paths.length);
+  const wide = rules.length - scoped.length;
+  const lines = [
+    `dolph-mem project memory: ${wide} project-wide ${wide === 1 ? 'rule is' : 'rules are'} loaded from .claude/rules/dolph/.`,
+  ];
+  if (scoped.length) {
+    lines.push('Folder-scoped rules (load when you work on matching files):');
+    for (const r of scoped.slice(0, LIMIT)) lines.push(`- ${r.id} [${r.paths.join(', ')}]: ${short(r.text)}`);
+    if (scoped.length > LIMIT) lines.push(`…and ${scoped.length - LIMIT} more in .claude/rules/dolph/`);
+  }
+  lines.push('Save new lasting decisions with the dolph-mem:remember skill.');
+  return lines.join('\n');
+}
+
+module.exports = { looksLikeDecision, indexText, NUDGE };
