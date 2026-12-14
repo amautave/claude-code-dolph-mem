@@ -5,7 +5,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const rules = require('../scripts/lib/rules');
-const { project } = require('./helpers');
+const retire = require('../scripts/lib/retire');
+const { project, read, exists } = require('./helpers');
 
 const HOOK = path.join(__dirname, '..', 'scripts', 'hook.js');
 const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop'];
@@ -154,4 +155,45 @@ test('main conversation and each subagent are held once each', (t) => {
   const push = (agent_id) =>
     fire('PreToolUse', { cwd, session_id: 's1', agent_id, tool_name: 'Bash', tool_input: { command: 'git push' } }).permissionDecision;
   for (const agent of ['a1', undefined, 'a2']) assert.deepStrictEqual([push(agent), push(agent)], ['deny', undefined], agent);
+});
+
+const start = (cwd) => context('SessionStart', { cwd, session_id: 's1', source: 'startup' });
+const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+
+test('SessionStart retires a passed date and leaves today alone', (t) => {
+  const cwd = project(t);
+  rules.save(cwd, { text: 'Old freeze.', until: `date: ${day(-1)}` });
+  rules.save(cwd, { text: 'Live freeze.', until: `date: ${day(0)}` });
+  const out = start(cwd);
+  assert.match(out, /1 project-wide rule is loaded[\s\S]*no longer apply:\n- old-freeze: Old freeze\./);
+  assert.doesNotMatch(out, /live-freeze|may no longer/);
+  assert.ok(exists(cwd, '.claude/dolph/retired/old-freeze.md'));
+  assert.ok(exists(cwd, '.claude/rules/dolph/live-freeze.md'));
+});
+
+test('SessionStart proposes free-text and stale rules, not kept ones', (t) => {
+  const cwd = project(t);
+  rules.save(cwd, { text: 'Wait for sign-off.', until: 'the client signs off' });
+  rules.save(cwd, { text: 'Legacy frozen.', paths: ['src/legacy/**'] });
+  const before = read(cwd, '.claude/rules/dolph/wait-for-sign-off.md');
+  const out = start(cwd);
+  assert.match(out, /wait-for-sign-off: Wait for sign-off\. — is this met yet: the client signs off/);
+  assert.match(out, /legacy-frozen: Legacy frozen\. — no file matches src\/legacy\/\*\*/);
+  assert.strictEqual(read(cwd, '.claude/rules/dolph/wait-for-sign-off.md'), before);
+  retire.keep(cwd, 'legacy-frozen');
+  assert.doesNotMatch(start(cwd), /legacy-frozen: Legacy frozen\. —/);
+});
+
+test('SessionStart shows 5 proposals and names the rest', (t) => {
+  const cwd = project(t);
+  for (let n = 1; n <= 7; n++) rules.save(cwd, { id: `r${n}`, text: `Rule ${n}.`, until: 'later' });
+  const out = start(cwd);
+  assert.strictEqual(out.match(/^- r\d: /gm).length, 5);
+  assert.match(out, /^also: r6, r7$/m);
+});
+
+test('a rule that cannot be retired does not stop the index', (t) => {
+  const cwd = project(t, { '.claude/dolph/retired': 'a file where the folder goes' });
+  rules.save(cwd, { id: 'old', text: 'Old.', paths: ['**'], until: `date: ${day(-1)}` });
+  assert.match(start(cwd), /- old \[\*\*\]: Old\./);
 });

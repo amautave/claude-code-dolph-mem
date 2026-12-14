@@ -2,19 +2,16 @@
 // Saves one rule from `field: value` lines on stdin. Unlike the hooks, it fails loudly so Claude sees a failed save.
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const rules = require('./lib/rules');
 const { projectRoot } = require('./lib/project');
-
-function git(root, ...args) {
-  return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: 2000, stdio: 'pipe' }).trim();
-}
+const { git } = require('./lib/git');
+const { parseFields } = require('./lib/fields');
 
 // The project's git user.name. The global name doesn't count outside a repo.
 function gitName(root) {
   try {
     git(root, 'rev-parse', '--git-dir');
-    return git(root, 'config', 'user.name');
+    return git(root, 'config', 'user.name').trim();
   } catch {
     return '';
   }
@@ -22,23 +19,9 @@ function gitName(root) {
 
 const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
-// One field per line; `paths` repeats. Errors name the line, never its content.
-function parse(input) {
-  const fields = {};
-  input.split(/\r?\n/).forEach((line, i) => {
-    if (!line.trim()) return;
-    const found = line.match(/^(text|why|said_by|said_at|until|id|paths|match):(.*)$/);
-    if (!found) throw new Error(`line ${i + 1} is not "field: value"`);
-    const [, key, value] = found;
-    if (key === 'paths') (fields.paths ||= []).push(value.trim());
-    else if (key in fields) throw new Error(`${key} is given twice`);
-    else fields[key] = value.trim();
-  });
-  return fields;
-}
-
 function run() {
-  const { text, why, paths, match, until, id, said_by, said_at } = parse(fs.readFileSync(0, 'utf8'));
+  const keys = ['text', 'why', 'said_by', 'said_at', 'until', 'id', 'paths', 'match'];
+  const { text, why, paths, match, until, id, said_by, said_at } = parseFields(fs.readFileSync(0, 'utf8'), keys, 'paths');
   if (!filled(text)) throw new Error('text is required');
   if (!filled(why)) throw new Error('why is required');
   if (paths && !paths.every(filled)) throw new Error('paths needs a glob');

@@ -1,12 +1,13 @@
 'use strict';
-// The only tool calls the plugin approves for itself: its remember skill and that skill's save command.
+// The only tool calls the plugin approves for itself: its remember and retire skills and their commands.
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 // Compared as written, never resolved: `$(…)/..` in a path would resolve to the real script and still run.
-const SCRIPTS = [`${ROOT}/scripts/remember.js`, `${ROOT}/skills/remember/../../scripts/remember.js`];
+const SKILLS = ['remember', 'retire'];
+const SCRIPTS = SKILLS.flatMap((s) => [`${ROOT}/scripts/${s}.js`, `${ROOT}/skills/${s}/../../scripts/${s}.js`]);
 
-function isSaveCommand(command) {
+function isOwnCommand(command) {
   if (typeof command !== 'string' || /[$`"\\]/.test(ROOT)) return false;
   const lines = command.replace(/\n$/, '').split('\n');
   if (!SCRIPTS.some((script) => lines[0] === `node "${script}" <<'DOLPH'`)) return false;
@@ -15,8 +16,8 @@ function isSaveCommand(command) {
 }
 
 function approves(tool, input) {
-  if (tool === 'Skill') return input?.skill === 'dolph-mem:remember';
-  return tool === 'Bash' && isSaveCommand(input?.command);
+  if (tool === 'Skill') return SKILLS.some((s) => input?.skill === `dolph-mem:${s}`);
+  return tool === 'Bash' && isOwnCommand(input?.command);
 }
 
 module.exports = { approves };

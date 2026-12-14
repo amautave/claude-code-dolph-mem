@@ -37,7 +37,7 @@ The save command SHALL take the rule text, `why`, and the optional `said_by`, `s
 - **THEN** the rule is saved in `.claude/dolph/rules/` with that match
 
 ### Requirement: Save command output
-On success the save command SHALL print the saved rule's id and its path relative to the project, and exit 0. On invalid input (a line that is not `field: value`, a repeated field, empty text, missing `why`, an invalid `match`, or both `paths` and `match`) or a refused write it SHALL print the reason to stderr, write nothing, and exit non-zero.
+On success the save command SHALL print the saved rule's id and its path relative to the project, and exit 0. On invalid input (a line that is not `field: value`, a repeated field, empty text, missing `why`, an invalid `match`, an invalid checkable `until`, or both `paths` and `match`) or a refused write it SHALL print the reason to stderr, write nothing, and exit non-zero.
 
 #### Scenario: Missing why
 - **WHEN** the command gets text but no `why`
@@ -50,6 +50,10 @@ On success the save command SHALL print the saved rule's id and its path relativ
 #### Scenario: Paths and match together
 - **WHEN** the command gets both `paths` and `match`
 - **THEN** it exits non-zero, says to choose one, and no rule file is created
+
+#### Scenario: Bad until date
+- **WHEN** the command gets `until: date: 2026-13-45`
+- **THEN** it exits non-zero, names the `until` formats, and no rule file is created
 
 ### Requirement: Update an existing rule by id
 When the input carries the `id` of an existing rule, the save command SHALL replace that rule's file instead of creating a new one.
@@ -104,11 +108,15 @@ When the project has saved rules, the SessionStart hook SHALL add a short index 
 - **THEN** the index lists up to the limit and says how many more exist
 
 ### Requirement: Saving needs no permission prompt
-The PreToolUse hook SHALL approve the `dolph-mem:remember` skill and a Bash command that only runs the plugin's save script, fed by a heredoc quoted as `'DOLPH'`. It SHALL give no decision for anything else.
+The PreToolUse hook SHALL approve the `dolph-mem:remember` and `dolph-mem:retire` skills, and a Bash command that only runs the plugin's save script or retire script, fed by a heredoc quoted as `'DOLPH'`. It SHALL give no decision for anything else.
 
 #### Scenario: Save without prompt
 - **WHEN** in default permission mode Claude saves a decision with the remember skill
 - **THEN** the rule file is written and no permission is asked
+
+#### Scenario: Retire without prompt
+- **WHEN** in default permission mode Claude retires a rule with the retire skill
+- **THEN** the rule is moved to the retired folder and no permission is asked
 
 #### Scenario: Anything added to the command
 - **WHEN** the command has text after the closing `DOLPH` line, a second `DOLPH` line, another script path, or an unquoted heredoc
@@ -131,3 +139,10 @@ The remember skill SHALL tell Claude to set `paths` for a folder decision, `matc
 #### Scenario: Moment decision
 - **WHEN** under `./try-plugin` the user says `before any git push, run npm test`
 - **THEN** the saved rule has a `bash:` match on `git push` and is in `.claude/dolph/rules/`
+
+### Requirement: Skill explains until
+The remember skill SHALL tell Claude to set `until` only when the user names an end to the rule, to use a checkable kind (`date:`, `merged:`, `gone:`, `exists:`) when the end can be checked that way, and free text otherwise.
+
+#### Scenario: Until a branch merges
+- **WHEN** under `./try-plugin` the user says `don't touch src/checkout until the redesign branch is merged`
+- **THEN** the saved rule has `until: "merged: redesign"` or the branch name the user gave

@@ -18,11 +18,11 @@ test('only lib/write.js changes files', () => {
   assert.deepStrictEqual(offenders(writes, 'lib/write.js'), []);
   // Ways round the check above: pulling functions out of fs, or running a shell.
   assert.deepStrictEqual(offenders(/\}\s*=\s*require\(['"](?:node:)?fs/), []);
-  // remember.js may run one program, git, to read the user's name.
-  assert.deepStrictEqual(offenders(/child_process/, 'remember.js'), []);
-  const [, remember] = sources.find(([f]) => f === 'remember.js');
-  assert.strictEqual(remember.match(/\b(?:exec|execFile|spawn|fork)(?:Sync)?\(/g).length, 1);
-  assert.match(remember, /execFileSync\('git', \['-C', root, \.\.\.args\]/);
+  // lib/git.js may run one program, git, to read local repository data.
+  assert.deepStrictEqual(offenders(/child_process/, 'lib/git.js'), []);
+  const [, git] = sources.find(([f]) => f === 'lib/git.js');
+  assert.strictEqual(git.match(/\b(?:exec|execFile|spawn|fork)(?:Sync)?\(/g).length, 1);
+  assert.match(git, /execFileSync\('git', \['-C', root, \.\.\.args\]/);
 });
 
 test('no script uses the network', () => {

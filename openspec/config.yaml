@@ -19,6 +19,10 @@ context: |
     gives folder scope; a `dolph:` frontmatter block holds id, said_by, said_at, why, until, match, enforce.
   - Task and moment rules have `match: "prompt: <regex>"` or `"bash: <regex>"` instead of `paths` and live in
     <project>/.claude/dolph/rules/<id>.md, which Claude Code does not load; only the plugin shows them.
+  - `until` is free text or `date: YYYY-MM-DD`, `merged: <branch>`, `gone: <glob>`, `exists: <glob>`. A met kind
+    retires the rule at SessionStart; free text and stale rules are only proposed to the user.
+  - Retired rules move to <project>/.claude/dolph/retired/<id>.md (committed; nothing loads it).
+    Kept proposals are `id#hash` entries in state.json.
   - Project-wide lines only in a plugin-owned block of CLAUDE.md (<!-- dolph:start --> / <!-- dolph:end -->).
   - Local, gitignored <project>/.dolph/state.json holds break counters and the failure log (redacted).
   - Hooks: SessionStart (retire/stale check, index), UserPromptSubmit (capture nudge, task scope),

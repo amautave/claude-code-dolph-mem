@@ -16,8 +16,14 @@ Save it now, in this session.
    - Before or when running a command ("before `git push`…"): `match: bash: <regex>`, tested on the command.
    - Otherwise neither: the rule applies to the whole project.
 5. If a rule already in your context covers this decision, pass its `id` to update it instead of adding a second one. An update replaces the whole rule, so send every field again.
-6. Never put a secret value in the rule. Describe it ("the Stripe key in .env").
-7. Run the command below, then tell the user in one line what was saved and where.
+6. `until`: only when the user names an end to the rule. Use a checkable kind when the end can be checked that way, so the plugin retires the rule by itself:
+   - `date: 2027-01-31`: the rule holds through that day.
+   - `merged: <branch>`: the branch is merged into the default branch with a merge commit.
+   - `gone: <glob>`: no project file matches any more.
+   - `exists: <glob>`: a project file matches.
+   - Otherwise free text (`the client signs off`): you will be asked to check it with the user.
+7. Never put a secret value in the rule. Describe it ("the Stripe key in .env").
+8. Run the command below, then tell the user in one line what was saved and where.
 
 The script is `scripts/remember.js` in this plugin: two folders up from this skill's base directory. Replace `<base directory>` with the path shown as "Base directory for this skill":
 
@@ -33,5 +39,5 @@ Instead of `paths`, a task rule has a line like `match: prompt: migration|schema
 
 - Run exactly this shape, with nothing before or after it. It then needs no permission.
 - One `field: value` per line, each value on one line. Not JSON.
-- `text` and `why` are required. Optional: `said_by`, `said_at` (YYYY-MM-DD), `paths` (repeat the line for each glob), `match` (`prompt: <regex>` or `bash: <regex>`), `until` (when the rule stops applying, if the user said so) and `id`.
+- `text` and `why` are required. Optional: `said_by`, `said_at` (YYYY-MM-DD), `paths` (repeat the line for each glob), `match` (`prompt: <regex>` or `bash: <regex>`), `until` (step 6) and `id`.
 - Never write the input to a file first, and never write the rule file yourself: both skip secret redaction. If the command is rejected, reword the values and run it again, or tell the user.

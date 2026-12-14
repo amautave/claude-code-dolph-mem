@@ -34,3 +34,13 @@ test('refuses everything else', () => {
   assert.ok(!approves('Write', { command: command() }));
   assert.ok(!approves('Bash', undefined));
 });
+
+test('the retire command is approved in the same shape only', () => {
+  const retire = command(`${ROOT}/scripts/retire.js`, 'retire: x\nwhy: y');
+  assert.ok(bash(retire));
+  assert.ok(bash(command(`${ROOT}/skills/retire/../../scripts/retire.js`, 'keep: x\nwhy: y')));
+  assert.ok(approves('Skill', { skill: 'dolph-mem:retire' }));
+  for (const cmd of [`${retire}\nrm -rf /`, retire.replace("<<'DOLPH'", '<<DOLPH'), command(`${ROOT}/scripts/hook.js`)]) {
+    assert.ok(!bash(cmd), cmd);
+  }
+});

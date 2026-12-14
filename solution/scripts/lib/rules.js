@@ -7,7 +7,9 @@ const { safeWrite, safeRemove } = require('./write');
 
 // Claude Code loads `native` itself. It never reads `plugin`, so rules with a `match` show only when they match.
 const DIRS = { native: '.claude/rules/dolph', plugin: '.claude/dolph/rules' };
-const FIELDS = ['said_by', 'said_at', 'why', 'until', 'match', 'enforce'];
+// Retired rules. Nothing loads or lists this folder.
+const RETIRED = '.claude/dolph/retired';
+const FIELDS = ['said_by', 'said_at', 'why', 'until', 'match', 'enforce', 'retired_at', 'retired_why'];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const fileFor = (dir, id) => {
@@ -25,6 +27,19 @@ function matcher(match) {
     return null;
   }
 }
+
+// The checkable kinds of `until`. Null for free text, which Claude judges.
+function untilOf(until) {
+  const found = /^(date|merged|gone|exists):\s*(.*?)\s*$/.exec(until || '');
+  return found && { kind: found[1], value: found[2] };
+}
+
+const realDate = (day) => {
+  const date = new Date(`${day}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+};
+
+const usable = ({ kind, value }) => (kind === 'date' ? realDate(value) : value !== '');
 
 const slug = (text) =>
   text.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48).replace(/^-+|-+$/g, '') || 'rule';
@@ -75,6 +90,10 @@ function save(root, rule) {
   for (const key of FIELDS) if (rule[key] !== undefined) out[key] = clean(rule[key]);
   out.enforce = out.enforce || 'remind';
   if (!['remind', 'block'].includes(out.enforce)) throw new Error('dolph: enforce is remind or block');
+  const until = untilOf(out.until);
+  if (until && !usable(until)) {
+    throw new Error('dolph: until is "date: YYYY-MM-DD", "merged: <branch>", "gone: <glob>", "exists: <glob>" or free text');
+  }
 
   if (out.match !== undefined) {
     if (out.paths && out.paths.length) throw new Error('dolph: choose paths or match, not both');
@@ -86,7 +105,7 @@ function save(root, rule) {
   if (!out.id) {
     const base = slug(out.text);
     out.id = base;
-    const taken = (id) => Object.values(DIRS).some((d) => fs.existsSync(path.join(root, fileFor(d, id))));
+    const taken = (id) => [...Object.values(DIRS), RETIRED].some((d) => fs.existsSync(path.join(root, fileFor(d, id))));
     for (let n = 2; taken(out.id); n++) out.id = `${base}-${n}`;
   }
   safeWrite(root, fileFor(dir, out.id), serialize(out));
@@ -118,4 +137,4 @@ function remove(root, id) {
   for (const dir of Object.values(DIRS)) safeRemove(root, fileFor(dir, id));
 }
 
-module.exports = { save, list, remove, parse, serialize, matcher, DIRS };
+module.exports = { save, list, remove, parse, serialize, matcher, untilOf, usable, fileFor, DIRS, RETIRED };

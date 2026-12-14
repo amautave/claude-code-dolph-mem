@@ -101,3 +101,21 @@ test('a bad match or two scopes is refused and writes nothing', (t) => {
   assert.throws(() => rules.save(root, { text: 'x', paths: ['db/**'], match: 'prompt: migration' }), /not both/);
   assert.ok(!exists(root, '.claude'));
 });
+
+test('a bad checkable until is refused; free text is saved', (t) => {
+  const root = project(t);
+  for (const until of ['date: next week', 'date: 2026-02-30', 'gone: ', 'merged:', 'exists:  ']) {
+    assert.throws(() => rules.save(root, { text: 'x', until }), /until is "date:/, until);
+  }
+  assert.ok(!exists(root, '.claude'));
+  rules.save(root, { text: 'x', until: 'the redesign ships' });
+  assert.strictEqual(rules.list(root)[0].until, 'the redesign ships');
+});
+
+test('a retired id is not reused, and retired files are not listed', (t) => {
+  const old = '---\ndolph:\n  id: x\n---\nold\n';
+  const root = project(t, { '.claude/dolph/retired/x.md': old });
+  assert.strictEqual(rules.save(root, { text: 'x' }), 'x-2');
+  assert.strictEqual(read(root, '.claude/dolph/retired/x.md'), old);
+  assert.deepStrictEqual(rules.list(root).map((r) => r.id), ['x-2']);
+});

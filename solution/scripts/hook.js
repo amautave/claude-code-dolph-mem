@@ -6,9 +6,10 @@ const { projectRoot } = require('./lib/project');
 const { looksLikeDecision, indexText, NUDGE } = require('./lib/capture');
 const { approves } = require('./lib/approve');
 const recall = require('./lib/recall');
+const retire = require('./lib/retire');
 
 const context = (text) => text && { additionalContext: text };
-const APPROVED = { permissionDecision: 'allow', permissionDecisionReason: 'dolph-mem saving a rule' };
+const APPROVED = { permissionDecision: 'allow', permissionDecisionReason: 'dolph-mem updating its rules' };
 
 // The tools scoped rules watch, and the input field that says what they touch.
 const TARGET = {
@@ -22,10 +23,11 @@ const TARGET = {
 
 function sessionStart(input) {
   const root = projectRoot(input);
+  const report = retire.report(retire.sweep(root)); // first, so retired rules are left out below
   const all = rules.list(root);
   // Claude Code has just loaded the project-wide rules. Anything shown before a compact or clear is forgotten.
   if (input.session_id) recall.reset(root, input.session_id, all.filter(recall.isWide));
-  return context(indexText(all));
+  return context([indexText(all), report].filter(Boolean).join('\n\n'));
 }
 
 function userPrompt(input) {

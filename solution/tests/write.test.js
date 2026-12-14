@@ -50,3 +50,10 @@ test('nothing is written when redaction fails', (t) => {
   assert.throws(() => safeWrite(root, '.dolph/note', 'x'));
   assert.ok(!exists(root, '.dolph'));
 });
+
+test('the retired folder is writable, the rest of .claude/dolph is not', (t) => {
+  const root = project(t);
+  safeWrite(root, '.claude/dolph/retired/x.md', 'x');
+  assert.strictEqual(read(root, '.claude/dolph/retired/x.md'), 'x');
+  assert.throws(() => safeWrite(root, '.claude/dolph/other.md', 'x'), /refusing/);
+});

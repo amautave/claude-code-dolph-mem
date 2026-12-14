@@ -87,3 +87,11 @@ test('a match rule lands in the plugin folder; paths with match writes nothing',
   assert.match(both.stderr, /not both/);
   assert.strictEqual(rules.list(root).length, 1);
 });
+
+test('a bad until date writes nothing and names the formats', (t) => {
+  const root = project(t);
+  const { status, stderr } = save(root, { text: 'a', why: 'b', until: 'date: 2026-13-45' });
+  assert.strictEqual(status, 1);
+  assert.match(stderr, /date: YYYY-MM-DD.*merged: <branch>.*gone: <glob>.*exists: <glob>/);
+  assert.deepStrictEqual(fs.readdirSync(root), []);
+});
