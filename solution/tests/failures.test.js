@@ -114,3 +114,10 @@ test('no block when the mark cannot be saved', (t) => {
     fs.chmodSync(path.join(root, '.dolph'), 0o700); // before the project is removed
   }
 });
+
+test('a refused save and the tidy command are not failures', (t) => {
+  const root = project(t);
+  log(root, own);
+  log(root, `node "${path.join(__dirname, '..', 'scripts', 'tidy.js')}"`);
+  assert.ok(!exists(root, '.dolph/state.json'));
+});

@@ -8,6 +8,7 @@ const { approves } = require('./lib/approve');
 const recall = require('./lib/recall');
 const retire = require('./lib/retire');
 const failures = require('./lib/failures');
+const hygiene = require('./lib/hygiene');
 
 const context = (text) => text && { additionalContext: text };
 const APPROVED = { permissionDecision: 'allow', permissionDecisionReason: 'dolph-mem updating its rules' };
@@ -28,7 +29,7 @@ function sessionStart(input) {
   const all = rules.list(root);
   // Claude Code has just loaded the project-wide rules. Anything shown before a compact or clear is forgotten.
   if (input.session_id) recall.reset(root, input.session_id, all.filter(recall.isWide));
-  return context([indexText(all), report].filter(Boolean).join('\n\n'));
+  return context([indexText(all), report, hygiene.sizeNote(all)].filter(Boolean).join('\n\n'));
 }
 
 function userPrompt(input) {

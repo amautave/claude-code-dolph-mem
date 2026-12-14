@@ -11,6 +11,7 @@ const DIRS = { native: '.claude/rules/dolph', plugin: '.claude/dolph/rules' };
 const RETIRED = '.claude/dolph/retired';
 const FIELDS = ['said_by', 'said_at', 'why', 'until', 'match', 'enforce', 'retired_at', 'retired_why'];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const MAX_TEXT = 400;
 
 const fileFor = (dir, id) => {
   if (!ID.test(id)) throw new Error(`dolph: bad rule id ${JSON.stringify(id)}`);
@@ -84,6 +85,9 @@ function parse(content) {
 
 // Without an id this is a new rule and gets a free one; with an id it replaces that rule.
 function save(root, rule) {
+  if (rule.text.trim().length > MAX_TEXT) {
+    throw new Error(`dolph: the rule text is over ${MAX_TEXT} characters, write a shorter rule`);
+  }
   // Redact field by field first: before the id is derived, and before quoting hides a value.
   const clean = redactor(root);
   const out = { text: clean(rule.text), paths: rule.paths && rule.paths.map(clean) };
@@ -137,4 +141,4 @@ function remove(root, id) {
   for (const dir of Object.values(DIRS)) safeRemove(root, fileFor(dir, id));
 }
 
-module.exports = { save, list, remove, parse, serialize, matcher, untilOf, usable, fileFor, DIRS, RETIRED };
+module.exports = { save, list, remove, parse, serialize, matcher, untilOf, usable, fileFor, DIRS, RETIRED, MAX_TEXT };

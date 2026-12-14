@@ -15,7 +15,10 @@ Save it now, in this session.
    - About a task ("when writing migrations…"): `match: prompt: <regex>`, tested on the user's prompt, ignoring case.
    - Before or when running a command ("before `git push`…"): `match: bash: <regex>`, tested on the command.
    - Otherwise neither: the rule applies to the whole project.
-5. If a rule already in your context covers this decision, pass its `id` to update it instead of adding a second one. An update replaces the whole rule, so send every field again.
+5. Check the rules already in your context for one on the same topic, even one that shares no words ("use yarn" and "install with pnpm only").
+   - Same rule: pass its `id` to update it instead of adding a second one. An update replaces the whole rule, so send every field again.
+   - Duplicate or contradiction: pass `replaces: <id>` (repeat the line for each). The old rule is retired.
+   - A contradiction: ask the user whether to replace the old rule, and save nothing until they answer. Skip the question only when their message itself shows they are changing it ("from now on", "instead", "not yarn any more"). A new instruction that never mentions the old choice is not enough. Never leave two active rules that conflict.
 6. `until`: only when the user names an end to the rule. Use a checkable kind when the end can be checked that way, so the plugin retires the rule by itself:
    - `date: 2027-01-31`: the rule holds through that day.
    - `merged: <branch>`: the branch is merged into the default branch with a merge commit.
@@ -39,8 +42,17 @@ Instead of `paths`, a task rule has a line like `match: prompt: migration|schema
 
 - Run exactly this shape, with nothing before or after it. It then needs no permission.
 - One `field: value` per line, each value on one line. Not JSON.
-- `text` and `why` are required. Optional: `said_by`, `said_at` (YYYY-MM-DD), `paths` (repeat the line for each glob), `match` (`prompt: <regex>` or `bash: <regex>`), `until` (step 6) and `id`.
+- `text` and `why` are required. Optional: `said_by`, `said_at` (YYYY-MM-DD), `paths` (repeat the line for each glob), `match` (`prompt: <regex>` or `bash: <regex>`), `until` (step 6), `id`, `replaces` and `distinct`.
+- `text` is at most 400 characters.
 - Never write the input to a file first, and never write the rule file yourself: both skip secret redaction. If the command is rejected, reword the values and run it again, or tell the user.
+
+## When the save lists related rules
+
+Nothing was saved. Judge each listed rule, then run the command again with:
+
+- `id: <id>`: it is the same rule, updated.
+- `replaces: <id>`: the new rule makes it a duplicate or contradicts it. Repeat for each. For a contradiction, ask the user first, as in step 5.
+- `distinct: yes`: only when every listed rule is about something else. It can go with `replaces` when some are replaced and the rest differ.
 
 ## Lessons from a failure
 

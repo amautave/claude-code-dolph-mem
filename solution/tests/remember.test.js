@@ -95,3 +95,94 @@ test('a bad until date writes nothing and names the formats', (t) => {
   assert.match(stderr, /date: YYYY-MM-DD.*merged: <branch>.*gone: <glob>.*exists: <glob>/);
   assert.deepStrictEqual(fs.readdirSync(root), []);
 });
+
+const active = (root) => rules.list(root).map((r) => r.id).sort();
+const PNPM = { id: 'use-pnpm-not-npm', text: 'Use pnpm, not npm.' };
+
+test('a related rule refuses the save once, without echoing the new text', (t) => {
+  for (const [old, text] of [
+    [PNPM, 'Always use pnpm instead of npm.'],
+    [PNPM, 'Use npm, not pnpm.'],
+    [{ id: 'api-auth-header', text: 'Send the auth token in the Authorization header for src/api calls.' }, 'Return errors from src/api as JSON problem details.'],
+  ]) {
+    const root = project(t);
+    rules.save(root, old);
+    const { status, stderr, stdout } = save(root, { text, why: 'b' });
+    assert.deepStrictEqual([status, stdout], [1, '']);
+    assert.ok(stderr.includes(`- ${old.id}: ${old.text}`), stderr);
+    assert.match(stderr, /Judge each one[\s\S]*id: <id>[\s\S]*replaces: <id>[\s\S]*distinct: yes/);
+    assert.ok(!stderr.includes(text));
+    assert.deepStrictEqual(active(root), [old.id]);
+  }
+});
+
+test('an unrelated rule is saved', (t) => {
+  const root = project(t);
+  rules.save(root, PNPM);
+  assert.strictEqual(save(root, { text: 'Write commit messages in English.', why: 'b' }).status, 0);
+});
+
+test('many related rules list 5 and count the rest', (t) => {
+  const root = project(t);
+  for (let n = 1; n <= 8; n++) rules.save(root, { id: `r${n}`, text: `deploy ${n}` });
+  const { stderr } = save(root, { text: 'deploy on Friday', why: 'b' });
+  assert.strictEqual(stderr.match(/^- r\d/gm).length, 5);
+  assert.match(stderr, /and 3 more related rules/);
+});
+
+test('an update is checked against the other rules only', (t) => {
+  const root = project(t);
+  rules.save(root, PNPM);
+  assert.strictEqual(save(root, { id: PNPM.id, text: 'Always pnpm, never npm.', why: 'b' }).status, 0);
+  rules.save(root, { id: 'b', text: 'Publish with npm.' });
+  const { status, stderr } = save(root, { id: PNPM.id, text: 'Use pnpm, not npm.', why: 'b' });
+  assert.strictEqual(status, 1);
+  assert.match(stderr, /- b: /);
+});
+
+test('distinct: yes saves, and can go with replaces', (t) => {
+  const root = project(t);
+  rules.save(root, { id: 'a', text: 'deploy alpha' });
+  rules.save(root, { id: 'b', text: 'deploy beta' });
+  assert.match(save(root, { text: 'deploy gamma', why: 'b', distinct: 'no' }).stderr, /distinct is "yes"/);
+  assert.deepStrictEqual(active(root), ['a', 'b']);
+  assert.strictEqual(save(root, { text: 'deploy gamma', why: 'b', distinct: 'yes', replaces: 'a' }).status, 0);
+  assert.deepStrictEqual(active(root), ['b', 'deploy-gamma']);
+});
+
+test('replaces retires one or several rules', (t) => {
+  const root = project(t);
+  rules.save(root, { id: 'use-npm', text: 'Use npm' });
+  rules.save(root, { id: 'npm-ci', text: 'Run npm ci' });
+  const { status, stdout } = save(root, { text: 'Use pnpm, not npm.', why: `token ${fake.github}`, replaces: ['use-npm', 'npm-ci'] });
+  assert.deepStrictEqual([status, stdout], [0, 'saved use-pnpm-not-npm .claude/rules/dolph/use-pnpm-not-npm.md; retired use-npm, npm-ci\n']);
+  assert.deepStrictEqual(active(root), ['use-pnpm-not-npm']);
+  for (const id of ['use-npm', 'npm-ci']) {
+    assert.match(read(root, `.claude/dolph/retired/${id}.md`), /retired_why: "replaced by use-pnpm-not-npm"/);
+  }
+  const saved = read(root, '.claude/rules/dolph/use-pnpm-not-npm.md');
+  assert.ok(saved.includes('[redacted]') && !saved.includes(fake.github));
+});
+
+test('a bad replaces changes nothing', (t) => {
+  const root = project(t);
+  rules.save(root, { id: 'a', text: 'deploy alpha' });
+  for (const [input, reason] of [
+    [{ text: 'x', why: 'y', replaces: 'no-such-rule' }, /no rule with id "no-such-rule"/],
+    [{ text: 'x', why: 'y', id: 'a', replaces: 'a' }, /same rule/],
+  ]) {
+    const { status, stderr } = save(root, input);
+    assert.strictEqual(status, 1);
+    assert.match(stderr, reason);
+  }
+  assert.deepStrictEqual(rules.list(root).map((r) => r.text), ['deploy alpha']);
+});
+
+test('a long and related rule is told the limit, not the related rules', (t) => {
+  const root = project(t);
+  rules.save(root, PNPM);
+  const { status, stderr } = save(root, { text: `pnpm ${'x'.repeat(400)}`, why: 'b' });
+  assert.strictEqual(status, 1);
+  assert.match(stderr, /400 characters/);
+  assert.ok(!stderr.includes(PNPM.id), stderr);
+});

@@ -31,7 +31,9 @@ context: |
     PostToolUse (pair a later success with a failure),
     Stop (blocks once to turn failure->fix into a lesson).
   - Escalation: a rule goes remind -> block after N breaks (counter in state.json).
-  - New rules replace contradicting or duplicate ones; never append a contradiction.
+  - New rules replace contradicting or duplicate ones; never append a contradiction. The save command refuses once
+    when an active rule shares a topic word; Claude in session answers `id` (same rule), `replaces` (retire the old)
+    or `distinct: yes`. Limits: rule text 400 characters; project-wide 20 rules or 4,000 characters (suggests tidy).
 
   Change plan (dependency order: 1 -> 2 -> 3 -> {4, 5, 6 independent} -> 7 -> 8 -> 9):
   | # | Change                    | What it covers                                                                  | Job        |

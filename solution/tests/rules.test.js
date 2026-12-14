@@ -119,3 +119,11 @@ test('a retired id is not reused, and retired files are not listed', (t) => {
   assert.strictEqual(read(root, '.claude/dolph/retired/x.md'), old);
   assert.deepStrictEqual(rules.list(root).map((r) => r.id), ['x-2']);
 });
+
+test('rule text is capped at 400 characters', (t) => {
+  const root = project(t);
+  assert.throws(() => rules.save(root, { text: 'x'.repeat(401) }), /400 characters/);
+  assert.deepStrictEqual(rules.list(root), []);
+  rules.save(root, { text: 'x'.repeat(400) });
+  assert.strictEqual(rules.list(root).length, 1);
+});

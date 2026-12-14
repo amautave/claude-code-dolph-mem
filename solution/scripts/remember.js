@@ -3,6 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const rules = require('./lib/rules');
+const retirement = require('./lib/retire');
+const hygiene = require('./lib/hygiene');
 const { projectRoot } = require('./lib/project');
 const { git } = require('./lib/git');
 const { parseFields } = require('./lib/fields');
@@ -19,14 +21,46 @@ function gitName(root) {
 
 const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
+const SHOWN = 5;
+
+// Never holds the new text: the rules listed are already on disk, the new one may hold a secret.
+function refusal(found) {
+  const lines = ['dolph-mem: not saved yet. These rules may be on the same topic. Judge each one:'];
+  for (const r of found.slice(0, SHOWN)) lines.push(`- ${r.id}: ${r.text.replace(/\s+/g, ' ')}`);
+  if (found.length > SHOWN) lines.push(`- ...and ${found.length - SHOWN} more related rules`);
+  lines.push(
+    'Then run the save again with one of:',
+    '- id: <id>          the same rule, updated',
+    '- replaces: <id>    the new rule replaces it (duplicate or contradiction), repeat for each',
+    '- distinct: yes     every listed rule is about something else',
+  );
+  return lines.join('\n');
+}
+
 function run() {
-  const keys = ['text', 'why', 'said_by', 'said_at', 'until', 'id', 'paths', 'match'];
-  const { text, why, paths, match, until, id, said_by, said_at } = parseFields(fs.readFileSync(0, 'utf8'), keys, 'paths');
+  const keys = ['text', 'why', 'said_by', 'said_at', 'until', 'id', 'paths', 'match', 'replaces', 'distinct'];
+  const fields = parseFields(fs.readFileSync(0, 'utf8'), keys, ['paths', 'replaces']);
+  const { text, why, paths, match, until, id, said_by, said_at, distinct } = fields;
+  const replaces = [...new Set(fields.replaces)];
   if (!filled(text)) throw new Error('text is required');
   if (!filled(why)) throw new Error('why is required');
   if (paths && !paths.every(filled)) throw new Error('paths needs a glob');
 
+  if (distinct !== undefined && distinct !== 'yes') throw new Error('distinct is "yes" or left out');
+
+  // Before the related-rule check, so a long rule is told the limit at once.
+  if (text.length > rules.MAX_TEXT) throw new Error(`text is over ${rules.MAX_TEXT} characters, write a shorter rule`);
+
   const root = projectRoot();
+  const all = rules.list(root);
+  for (const old of replaces) {
+    if (old === id) throw new Error('replaces and id name the same rule, give only id to update it');
+    if (!all.some((r) => r.id === old)) throw new Error(`replaces: no rule with id ${JSON.stringify(old)}`);
+  }
+  if (distinct !== 'yes') {
+    const found = hygiene.related(all, text, [id, ...replaces]);
+    if (found.length) throw new Error(refusal(found));
+  }
   const saved = rules.save(root, {
     id,
     text,
@@ -37,7 +71,15 @@ function run() {
     said_by: filled(said_by) ? said_by : gitName(root) || 'user',
     said_at: filled(said_at) ? said_at : new Date().toISOString().slice(0, 10),
   });
-  process.stdout.write(`saved ${saved} ${path.posix.join(match === undefined ? rules.DIRS.native : rules.DIRS.plugin, `${saved}.md`)}\n`);
+  for (const old of replaces) {
+    try {
+      retirement.retire(root, old, `replaced by ${saved}`);
+    } catch (err) {
+      throw new Error(`saved ${saved}, but could not retire ${old} (use the retire skill): ${err.message}`);
+    }
+  }
+  const file = path.posix.join(match === undefined ? rules.DIRS.native : rules.DIRS.plugin, `${saved}.md`);
+  process.stdout.write(`saved ${saved} ${file}${replaces.length ? `; retired ${replaces.join(', ')}` : ''}\n`);
 }
 
 try {

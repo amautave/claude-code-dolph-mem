@@ -44,3 +44,13 @@ test('the retire command is approved in the same shape only', () => {
     assert.ok(!bash(cmd), cmd);
   }
 });
+
+test('the tidy command is approved bare only', () => {
+  const tidy = `node "${ROOT}/scripts/tidy.js"`;
+  assert.ok(bash(tidy));
+  assert.ok(bash(`node "${ROOT}/skills/tidy/../../scripts/tidy.js"\n`));
+  assert.ok(approves('Skill', { skill: 'dolph-mem:tidy' }));
+  for (const cmd of [`${tidy} --fix`, `${tidy}; ls`, `${tidy}\nls`, command(`${ROOT}/scripts/tidy.js`), `node ${ROOT}/scripts/tidy.js`]) {
+    assert.ok(!bash(cmd), cmd);
+  }
+});

@@ -221,3 +221,16 @@ test('an interrupted call is not logged', (t) => {
   run('PostToolUseFailure', JSON.stringify(input));
   assert.strictEqual(exists(cwd, '.dolph/state.json'), false);
 });
+
+test('SessionStart nudges over 20 project-wide rules and changes nothing', (t) => {
+  const cwd = project(t, { '.claude/rules/dolph/broken.md': 'no frontmatter' });
+  for (let n = 0; n < 5; n++) rules.save(cwd, { text: `rule ${n}` });
+  assert.ok(!context('SessionStart', { cwd }).includes('/dolph-mem:tidy'));
+  for (let n = 5; n < 21; n++) rules.save(cwd, { text: `rule ${n}` });
+  const names = () => fs.readdirSync(path.join(cwd, '.claude/rules/dolph')).sort();
+  const before = names();
+  const out = context('SessionStart', { cwd });
+  assert.match(out, /21 project-wide rules are loaded/);
+  assert.match(out, /21 project-wide rules, .*limits 20 and 4000.*\/dolph-mem:tidy/);
+  assert.deepStrictEqual(names(), before);
+});
