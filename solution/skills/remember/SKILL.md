@@ -41,3 +41,14 @@ Instead of `paths`, a task rule has a line like `match: prompt: migration|schema
 - One `field: value` per line, each value on one line. Not JSON.
 - `text` and `why` are required. Optional: `said_by`, `said_at` (YYYY-MM-DD), `paths` (repeat the line for each glob), `match` (`prompt: <regex>` or `bash: <regex>`), `until` (step 6) and `id`.
 - Never write the input to a file first, and never write the rule file yourself: both skip secret redaction. If the command is rejected, reword the values and run it again, or tell the user.
+
+## Lessons from a failure
+
+When a command failed and something else worked (the Stop hook lists such pairs):
+
+- `text`: one imperative sentence on what works here (`Run tests with pnpm test, not npm test.`).
+- `why`: the command that failed, its error and what worked.
+- `said_by: learned`.
+- When it is about a command, `match: bash:` on the failing one (`match: bash: \bnpm (test|run)\b`). It must not match what worked.
+- If a rule already covers it, pass that `id` to update it. Never add a second rule.
+- Save nothing for a typo, a flaky network or a one-off slip.

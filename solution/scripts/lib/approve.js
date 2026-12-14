@@ -20,4 +20,4 @@ function approves(tool, input) {
   return tool === 'Bash' && isOwnCommand(input?.command);
 }
 
-module.exports = { approves };
+module.exports = { approves, isOwnCommand };

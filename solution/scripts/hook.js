@@ -7,6 +7,7 @@ const { looksLikeDecision, indexText, NUDGE } = require('./lib/capture');
 const { approves } = require('./lib/approve');
 const recall = require('./lib/recall');
 const retire = require('./lib/retire');
+const failures = require('./lib/failures');
 
 const context = (text) => text && { additionalContext: text };
 const APPROVED = { permissionDecision: 'allow', permissionDecisionReason: 'dolph-mem updating its rules' };
@@ -60,20 +61,41 @@ function preToolUse(input) {
   // Context only arrives after the tool ran, so anything that changes things is held once. Never untracked.
   const saved = session && recall.add(root, session, fresh);
   if (!saved || tool === 'Read') return context(recall.format(`dolph-mem: project rules for this ${what}:`, fresh));
-  const reason = recall.format(`dolph-mem: held once. Project rules apply to this ${what}:`, fresh);
+  const reason = recall.format(`${recall.HELD}. Project rules apply to this ${what}:`, fresh);
   return {
     permissionDecision: 'deny',
     permissionDecisionReason: `${reason}\nFollow them, then run the call again. It will not be held again this session.`,
   };
 }
 
-// A handler returns the event's hookSpecificOutput fields, or nothing. Later changes add theirs here.
+function postToolUseFailure(input) {
+  const { tool_name: tool, tool_input: args, error, is_interrupt: interrupted } = input;
+  if (tool !== 'Bash' || interrupted) return;
+  failures.log(projectRoot(input), recall.contextOf(input), args?.command, error);
+}
+
+// A background command has not finished, so it has not passed.
+function postToolUse(input) {
+  const { tool_name: tool, tool_input: args, tool_response: response } = input;
+  if (tool !== 'Bash' || args?.run_in_background || response?.interrupted) return;
+  failures.succeed(projectRoot(input), recall.contextOf(input), args?.command);
+}
+
+function stop(input) {
+  if (input.stop_hook_active) return;
+  const root = projectRoot(input);
+  const reason = failures.lesson(root, input.session_id, rules.list(root));
+  return reason && { top: { decision: 'block', reason } };
+}
+
+// A handler returns the event's hookSpecificOutput fields, or `{ top }` for fields outside it, or nothing.
 const handlers = {
   SessionStart: sessionStart,
   UserPromptSubmit: userPrompt,
   PreToolUse: preToolUse,
-  PostToolUse() {},
-  Stop() {},
+  PostToolUse: postToolUse,
+  PostToolUseFailure: postToolUseFailure,
+  Stop: stop,
 };
 
 function debug(msg) {
@@ -85,7 +107,9 @@ try {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
   debug(event);
   const output = Object.hasOwn(handlers, event) && handlers[event](input);
-  if (output) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...output } }));
+  if (output) {
+    process.stdout.write(JSON.stringify(output.top || { hookSpecificOutput: { hookEventName: event, ...output } }));
+  }
 } catch (err) {
   debug(err.message);
 }

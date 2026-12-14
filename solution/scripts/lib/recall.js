@@ -6,6 +6,8 @@ const state = require('./state');
 const { matcher } = require('./rules');
 
 const CAP = 5;
+// Opens the deny reason of a held call, so the failure log can tell a hold from a failure.
+const HELD = 'dolph-mem: held once';
 const SESSIONS = 20;
 
 // `**`, `*`, `?` and `{a,b}`; everything else is literal.
@@ -90,4 +92,4 @@ function format(header, rules) {
   return lines.join('\n');
 }
 
-module.exports = { globRegExp, forFile, forText, isWide, contextOf, unseen, add, reset, format };
+module.exports = { HELD, globRegExp, forFile, forText, isWide, contextOf, sessionOf, unseen, add, reset, format };

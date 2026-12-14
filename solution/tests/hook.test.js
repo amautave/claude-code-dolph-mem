@@ -9,7 +9,7 @@ const retire = require('../scripts/lib/retire');
 const { project, read, exists } = require('./helpers');
 
 const HOOK = path.join(__dirname, '..', 'scripts', 'hook.js');
-const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop'];
+const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop'];
 const env = { ...process.env };
 delete env.CLAUDE_PROJECT_DIR; // the input's cwd decides the project in these tests
 const run = (event, input) => spawnSync(process.execPath, [HOOK, event], { input, encoding: 'utf8', env });
@@ -196,4 +196,28 @@ test('a rule that cannot be retired does not stop the index', (t) => {
   const cwd = project(t, { '.claude/dolph/retired': 'a file where the folder goes' });
   rules.save(cwd, { id: 'old', text: 'Old.', paths: ['**'], until: `date: ${day(-1)}` });
   assert.match(start(cwd), /- old \[\*\*\]: Old\./);
+});
+
+test('a failure, then what worked, blocks one Stop with a top-level decision', (t) => {
+  const cwd = project(t);
+  const bash = (event, command, extra) =>
+    run(event, JSON.stringify({ cwd, session_id: 's1', tool_name: 'Bash', tool_input: { command }, ...extra }));
+  const stop = (extra) => run('Stop', JSON.stringify({ cwd, session_id: 's1', ...extra })).stdout;
+  assert.strictEqual(bash('PostToolUseFailure', 'npm test', { error: 'Exit code 1' }).stdout, '');
+  bash('PostToolUse', 'pnpm test', { tool_input: { command: 'pnpm test', run_in_background: true } });
+  assert.strictEqual(stop(), '');
+  assert.strictEqual(bash('PostToolUse', 'pnpm test').stdout, '');
+  assert.strictEqual(stop({ stop_hook_active: true }), '');
+  const out = JSON.parse(stop());
+  assert.deepStrictEqual(Object.keys(out), ['decision', 'reason']);
+  assert.strictEqual(out.decision, 'block');
+  assert.match(out.reason, /pnpm test/);
+  assert.strictEqual(stop(), '');
+});
+
+test('an interrupted call is not logged', (t) => {
+  const cwd = project(t);
+  const input = { cwd, session_id: 's1', tool_name: 'Bash', tool_input: { command: 'npm test' }, error: 'x', is_interrupt: true };
+  run('PostToolUseFailure', JSON.stringify(input));
+  assert.strictEqual(exists(cwd, '.dolph/state.json'), false);
 });

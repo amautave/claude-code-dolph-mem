@@ -24,10 +24,12 @@ context: |
   - Retired rules move to <project>/.claude/dolph/retired/<id>.md (committed; nothing loads it).
     Kept proposals are `id#hash` entries in state.json.
   - Project-wide lines only in a plugin-owned block of CLAUDE.md (<!-- dolph:start --> / <!-- dolph:end -->).
-  - Local, gitignored <project>/.dolph/state.json holds break counters and the failure log (redacted).
+  - Local, gitignored <project>/.dolph/state.json holds break counters and the failure log (redacted:
+    `failures[]` of {context, at, command, error, fix, between, retried, offered}, max 50).
   - Hooks: SessionStart (retire/stale check, index), UserPromptSubmit (capture nudge, task scope),
-    PreToolUse (inject scoped rules, block enforced rules), PostToolUse (log failures),
-    Stop (turn failure->fix into a lesson).
+    PreToolUse (inject scoped rules, block enforced rules), PostToolUseFailure (log failed Bash),
+    PostToolUse (pair a later success with a failure),
+    Stop (blocks once to turn failure->fix into a lesson).
   - Escalation: a rule goes remind -> block after N breaks (counter in state.json).
   - New rules replace contradicting or duplicate ones; never append a contradiction.
 
