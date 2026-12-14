@@ -10,6 +10,9 @@ const retire = require('./lib/retire');
 const failures = require('./lib/failures');
 const hygiene = require('./lib/hygiene');
 const enforce = require('./lib/enforce');
+const { sweep } = require('./lib/sweep');
+const { redactor } = require('./lib/redact');
+const { isMemoryPath } = require('./lib/write');
 
 const context = (text) => text && { additionalContext: text };
 const APPROVED = { permissionDecision: 'allow', permissionDecisionReason: 'dolph-mem updating its rules' };
@@ -25,13 +28,25 @@ const TARGET = {
   Bash: 'command',
 };
 
+// Never blocks the rest of the hook.
+function cleanStored(root) {
+  try {
+    return sweep(root);
+  } catch (err) {
+    debug(err.message);
+    return 0;
+  }
+}
+
 function sessionStart(input) {
   const root = projectRoot(input);
+  const cleaned = cleanStored(root); // first, so later steps read clean files
   const report = retire.report(retire.sweep(root)); // first, so retired rules are left out below
   const all = rules.list(root);
   // Claude Code has just loaded the project-wide rules. Anything shown before a compact or clear is forgotten.
   if (input.session_id) recall.reset(root, input.session_id, all.filter(recall.isWide));
-  return context([indexText(all), report, hygiene.sizeNote(all)].filter(Boolean).join('\n\n'));
+  const note = cleaned > 0 && `dolph-mem: cleaned secrets from ${cleaned} stored files.`;
+  return context([indexText(all), report, hygiene.sizeNote(all), note].filter(Boolean).join('\n\n'));
 }
 
 function userPrompt(input) {
@@ -66,10 +81,37 @@ function countBreaks(root, broken) {
   return { warnings, escalated };
 }
 
+// The new text each editing tool would write.
+const NEW_TEXT = {
+  Write: (args) => [args.content],
+  Edit: (args) => [args.new_string],
+  MultiEdit: (args) => args.edits.map((edit) => edit.new_string),
+  NotebookEdit: (args) => [args.new_source],
+};
+
+const SECRET_EDIT =
+  'dolph-mem: this would store a secret in a memory file. Save rules with the remember command, which masks secrets, or leave the value out.';
+
+// A direct edit that would put a secret in a memory file. Also true when that can't be checked.
+function storesSecret(input) {
+  const { tool_name: tool, tool_input: args } = input;
+  if (!Object.hasOwn(NEW_TEXT, tool)) return false;
+  const root = projectRoot(input);
+  const file = args?.[TARGET[tool]];
+  if (typeof file !== 'string' || !isMemoryPath(root, file)) return false;
+  try {
+    const clean = redactor(root);
+    return NEW_TEXT[tool](args).some((text) => typeof text === 'string' && clean(text) !== text);
+  } catch {
+    return true;
+  }
+}
+
 function preToolUse(input) {
   const { tool_name: tool, tool_input: args } = input;
   const session = recall.contextOf(input);
   if (approves(tool, args)) return APPROVED;
+  if (storesSecret(input)) return deny(SECRET_EDIT);
   if (!Object.hasOwn(TARGET, tool)) return;
   const root = projectRoot(input);
   const all = rules.list(root);
@@ -112,8 +154,9 @@ function postToolUse(input) {
 }
 
 function stop(input) {
-  if (input.stop_hook_active) return;
   const root = projectRoot(input);
+  cleanStored(root);
+  if (input.stop_hook_active) return;
   const reason = failures.lesson(root, input.session_id, rules.list(root));
   return reason && { top: { decision: 'block', reason } };
 }
@@ -128,6 +171,23 @@ const handlers = {
   Stop: stop,
 };
 
+// Sent instead when the redactor cannot be built: a block must hold, and this carries no data.
+const UNCHECKED = `${recall.BLOCKED}. Details are left out because a .env file cannot be read. Fix its permissions, then try again.`;
+
+// Everything printed for Claude is redacted, string by string, before JSON escaping can hide a value.
+function print(event, input, output) {
+  const body = (fields) => fields.top || { hookSpecificOutput: { hookEventName: event, ...fields } };
+  let json;
+  try {
+    const clean = redactor(projectRoot(input));
+    json = JSON.stringify(body(output), (key, value) => (typeof value === 'string' ? clean(value) : value));
+  } catch (err) {
+    if (output.permissionDecision !== 'deny') throw err;
+    json = JSON.stringify(body(deny(UNCHECKED)));
+  }
+  process.stdout.write(json);
+}
+
 function debug(msg) {
   if (process.env.DOLPH_DEBUG === '1') process.stderr.write(`dolph: ${msg}\n`);
 }
@@ -137,9 +197,7 @@ try {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
   debug(event);
   const output = Object.hasOwn(handlers, event) && handlers[event](input);
-  if (output) {
-    process.stdout.write(JSON.stringify(output.top || { hookSpecificOutput: { hookEventName: event, ...output } }));
-  }
+  if (output) print(event, input, output);
 } catch (err) {
   debug(err.message);
 }

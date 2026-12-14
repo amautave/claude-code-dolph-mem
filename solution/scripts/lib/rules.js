@@ -53,6 +53,15 @@ const usable = ({ kind, value }) => (kind === 'date' ? realDate(value) : value !
 const slug = (text) =>
   text.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48).replace(/^-+|-+$/g, '') || 'rule';
 
+// A slug of the text that no rule, active or retired, has yet.
+function freshId(root, text) {
+  const base = slug(text);
+  const taken = (id) => [...Object.values(DIRS), RETIRED].some((d) => fs.existsSync(path.join(root, fileFor(d, id))));
+  let id = base;
+  for (let n = 2; taken(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
 function serialize(rule) {
   const lines = ['---'];
   if (rule.paths && rule.paths.length) {
@@ -115,13 +124,7 @@ function save(root, rule) {
   }
   const [dir, other] = out.match === undefined ? [DIRS.native, DIRS.plugin] : [DIRS.plugin, DIRS.native];
 
-  out.id = rule.id;
-  if (!out.id) {
-    const base = slug(out.text);
-    out.id = base;
-    const taken = (id) => [...Object.values(DIRS), RETIRED].some((d) => fs.existsSync(path.join(root, fileFor(d, id))));
-    for (let n = 2; taken(out.id); n++) out.id = `${base}-${n}`;
-  }
+  out.id = rule.id || freshId(root, out.text);
   safeWrite(root, fileFor(dir, out.id), serialize(out));
   safeRemove(root, fileFor(other, out.id)); // an update can move a rule: it must not exist twice
   return out.id;
@@ -151,4 +154,4 @@ function remove(root, id) {
   for (const dir of Object.values(DIRS)) safeRemove(root, fileFor(dir, id));
 }
 
-module.exports = { save, list, remove, parse, serialize, matcher, forbidOf, untilOf, usable, fileFor, DIRS, RETIRED, MAX_TEXT };
+module.exports = { save, list, remove, parse, serialize, matcher, forbidOf, untilOf, usable, fileFor, freshId, FIELDS, DIRS, RETIRED, MAX_TEXT };

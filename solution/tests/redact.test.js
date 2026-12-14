@@ -50,3 +50,38 @@ test('an unreadable .env throws', (t) => {
   fs.symlinkSync(path.join(root, 'missing'), path.join(root, '.env'));
   assert.throws(() => redact('anything', root));
 });
+
+test('the added token shapes are masked', (t) => {
+  const root = project(t);
+  for (const name of ['huggingface', 'gitlab', 'sendgrid', 'digitalocean', 'shopify', 'google', 'twilio']) {
+    assert.strictEqual(redact(`use ${fake[name]} here`, root), 'use [redacted] here', name);
+  }
+  assert.strictEqual(redact(`Authorization: Basic ${fake.basic}`, root), 'Authorization: Basic [redacted]');
+});
+
+test('look-alikes are kept', (t) => {
+  const text = `commit ${'0a1b'.repeat(10)}, rule skip-flaky-tests, SKU1234, basic understanding`;
+  assert.strictEqual(redact(text, project(t)), text);
+});
+
+test('nested .env files are read, dependency and deep folders are not', (t) => {
+  const root = project(t, {
+    'apps/api/.env.local': 'SERVICE_PASS=batterystaple\n',
+    'a/b/c/.env': 'X=thirdlevel\n',
+    'a/b/c/d/.env': 'X=fourthlevel\n',
+    'node_modules/pkg/.env': 'X=fixturevalue\n',
+    '.venv/.env': 'X=venvvalue\n',
+  });
+  const outside = project(t, { '.env': 'X=linkedvalue\n' });
+  fs.symlinkSync(outside, path.join(root, 'linked'));
+  assert.strictEqual(
+    redact('batterystaple thirdlevel fourthlevel fixturevalue venvvalue linkedvalue', root),
+    '[redacted] [redacted] fourthlevel fixturevalue venvvalue linkedvalue',
+  );
+});
+
+test('an unreadable nested .env throws', (t) => {
+  const root = project(t, { 'apps/keep': '' });
+  fs.symlinkSync(path.join(root, 'missing'), path.join(root, 'apps', '.env'));
+  assert.throws(() => redact('anything', root));
+});

@@ -15,15 +15,25 @@ function realTarget(target) {
   return path.join(fs.realpathSync(current), ...rest);
 }
 
-function allowed(root, rel) {
-  const target = path.resolve(root, rel);
-  const real = realTarget(target);
-  const realRoot = fs.realpathSync(root);
-  const inside = (...dir) => real.startsWith(path.join(realRoot, ...dir) + path.sep);
-  const dirs = [['.claude', 'rules', 'dolph'], ['.claude', 'dolph', 'rules'], ['.claude', 'dolph', 'retired'], ['.dolph']];
-  if (real !== path.join(realRoot, 'CLAUDE.md') && !dirs.some((dir) => inside(...dir))) {
-    throw new Error(`dolph: refusing to touch ${rel}`);
+const DIRS = [['.claude', 'rules', 'dolph'], ['.claude', 'dolph', 'rules'], ['.claude', 'dolph', 'retired'], ['.dolph']];
+
+const inMemory = (root, target) =>
+  target === path.join(root, 'CLAUDE.md') || DIRS.some((dir) => target.startsWith(path.join(root, ...dir) + path.sep));
+
+// Never throws. True by name or by where it resolves: the edit guard must not miss a linked CLAUDE.md.
+function isMemoryPath(root, rel) {
+  if (inMemory(path.resolve(root), path.resolve(root, rel))) return true;
+  try {
+    return inMemory(fs.realpathSync(root), realTarget(path.resolve(root, rel)));
+  } catch {
+    return false;
   }
+}
+
+// Writes go by where the path resolves, so a link cannot lead them outside.
+function allowed(root, rel) {
+  const real = realTarget(path.resolve(root, rel));
+  if (!inMemory(fs.realpathSync(root), real)) throw new Error(`dolph: refusing to touch ${rel}`);
   return real;
 }
 
@@ -46,4 +56,4 @@ function safeRemove(root, rel) {
   fs.rmSync(allowed(root, rel), { force: true });
 }
 
-module.exports = { safeWrite, safeRemove };
+module.exports = { safeWrite, safeRemove, isMemoryPath };

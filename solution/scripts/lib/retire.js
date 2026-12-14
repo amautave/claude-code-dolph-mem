@@ -224,14 +224,14 @@ function report({ retired, proposals }) {
     parts.push(
       [
         'dolph-mem: retired (condition met). These rules no longer apply:',
-        ...retired.map((r) => `- ${r.id}: ${line(r.text)} (until: ${r.until})`),
+        ...retired.map((r) => `- ${r.id} — ${line(r.text)} (until: ${r.until})`),
       ].join('\n'),
     );
   }
   if (proposals.length) {
     const lines = [
       'dolph-mem: these rules may no longer apply. Ask the user about each, then retire or keep it with the dolph-mem:retire skill:',
-      ...proposals.slice(0, CAP).map((r) => `- ${r.id}: ${line(r.text)} — ${r.reason}`),
+      ...proposals.slice(0, CAP).map((r) => `- ${r.id} — ${line(r.text)} — ${r.reason}`),
     ];
     if (proposals.length > CAP) lines.push(`also: ${proposals.slice(CAP).map((r) => r.id).join(', ')}`);
     parts.push(lines.join('\n'));

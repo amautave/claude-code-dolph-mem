@@ -90,9 +90,10 @@ function reset(root, session, rules) {
   if (keys.join() !== shown(root, session).join()) store(root, session, keys);
 }
 
+// Never `id: text`: an id such as `use-token` would make the redactor mask the text as a secret's value.
 function format(header, rules) {
   const lines = [header];
-  for (const r of rules.slice(0, CAP)) lines.push(`- ${r.id}: ${r.text}${r.why ? ` (why: ${r.why})` : ''}`);
+  for (const r of rules.slice(0, CAP)) lines.push(`- ${r.id} — ${r.text}${r.why ? ` (why: ${r.why})` : ''}`);
   const rest = rules.slice(CAP);
   for (const dir of new Set(rest.map((r) => r.dir))) {
     lines.push(`also: ${rest.filter((r) => r.dir === dir).map((r) => r.id).join(', ')} (in ${dir}/)`);

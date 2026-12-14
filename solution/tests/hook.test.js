@@ -6,7 +6,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const rules = require('../scripts/lib/rules');
 const retire = require('../scripts/lib/retire');
-const { project, read, exists } = require('./helpers');
+const { project, read, exists, fake } = require('./helpers');
 
 const HOOK = path.join(__dirname, '..', 'scripts', 'hook.js');
 const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop'];
@@ -165,7 +165,7 @@ test('SessionStart retires a passed date and leaves today alone', (t) => {
   rules.save(cwd, { text: 'Old freeze.', until: `date: ${day(-1)}` });
   rules.save(cwd, { text: 'Live freeze.', until: `date: ${day(0)}` });
   const out = start(cwd);
-  assert.match(out, /1 project-wide rule is loaded[\s\S]*no longer apply:\n- old-freeze: Old freeze\./);
+  assert.match(out, /1 project-wide rule is loaded[\s\S]*no longer apply:\n- old-freeze — Old freeze\./);
   assert.doesNotMatch(out, /live-freeze|may no longer/);
   assert.ok(exists(cwd, '.claude/dolph/retired/old-freeze.md'));
   assert.ok(exists(cwd, '.claude/rules/dolph/live-freeze.md'));
@@ -177,18 +177,18 @@ test('SessionStart proposes free-text and stale rules, not kept ones', (t) => {
   rules.save(cwd, { text: 'Legacy frozen.', paths: ['src/legacy/**'] });
   const before = read(cwd, '.claude/rules/dolph/wait-for-sign-off.md');
   const out = start(cwd);
-  assert.match(out, /wait-for-sign-off: Wait for sign-off\. — is this met yet: the client signs off/);
-  assert.match(out, /legacy-frozen: Legacy frozen\. — no file matches src\/legacy\/\*\*/);
+  assert.match(out, /wait-for-sign-off — Wait for sign-off\. — is this met yet: the client signs off/);
+  assert.match(out, /legacy-frozen — Legacy frozen\. — no file matches src\/legacy\/\*\*/);
   assert.strictEqual(read(cwd, '.claude/rules/dolph/wait-for-sign-off.md'), before);
   retire.keep(cwd, 'legacy-frozen');
-  assert.doesNotMatch(start(cwd), /legacy-frozen: Legacy frozen\. —/);
+  assert.doesNotMatch(start(cwd), /legacy-frozen — Legacy frozen\. —/);
 });
 
 test('SessionStart shows 5 proposals and names the rest', (t) => {
   const cwd = project(t);
   for (let n = 1; n <= 7; n++) rules.save(cwd, { id: `r${n}`, text: `Rule ${n}.`, until: 'later' });
   const out = start(cwd);
-  assert.strictEqual(out.match(/^- r\d: /gm).length, 5);
+  assert.strictEqual(out.match(/^- r\d — /gm).length, 5);
   assert.match(out, /^also: r6, r7$/m);
 });
 
@@ -293,4 +293,68 @@ test('a forbidden edit is held, and a reported break gets a nudge', (t) => {
   assert.strictEqual(tool(cwd, 'Edit', file(cwd, 'src/gen/api.ts')).permissionDecision, 'deny');
   assert.deepStrictEqual(tool(cwd, 'Read', file(cwd, 'src/gen/api.ts')), {});
   assert.match(context('UserPromptSubmit', { cwd, prompt: 'you edited src/gen again, I told you not to' }), /record a break/);
+});
+
+const RULE_DIR = '.claude/rules/dolph';
+const note = (id, text) => `---\ndolph:\n  id: ${id}\n---\n${text}\n`;
+
+test('SessionStart cleans stored secrets and says how many files', (t) => {
+  const cwd = project(t, { [`${RULE_DIR}/a.md`]: note('a', `Use ${fake.github}`), [`${RULE_DIR}/b.md`]: note('b', `Key ${fake.openai}`) });
+  const out = context('SessionStart', { cwd });
+  assert.match(out, /cleaned secrets from 2 stored files\./);
+  assert.ok(!out.includes(fake.github) && !out.includes(fake.openai));
+});
+
+test('Stop cleans a hand-written token', (t) => {
+  const cwd = project(t, { [`${RULE_DIR}/a.md`]: note('a', `Use ${fake.github}`) });
+  run('Stop', JSON.stringify({ cwd, session_id: 's1', stop_hook_active: true }));
+  assert.ok(!read(cwd, `${RULE_DIR}/a.md`).includes(fake.github));
+});
+
+test('a direct edit that would store a secret is denied', (t) => {
+  const cwd = project(t);
+  const write = (rel, content) => tool(cwd, 'Write', { ...file(cwd, rel), content });
+  const denied = write(`${RULE_DIR}/x.md`, `key ${fake.openai}`);
+  assert.strictEqual(denied.permissionDecision, 'deny');
+  assert.match(denied.permissionDecisionReason, /remember command/);
+  assert.ok(!denied.permissionDecisionReason.includes(fake.openai.slice(3, 11)));
+  assert.deepStrictEqual(tool(cwd, 'Edit', { ...file(cwd, `${RULE_DIR}/x.md`), new_string: 'Use pnpm.' }), {});
+  assert.deepStrictEqual(write('src/config.js', `key ${fake.openai}`), {});
+  const multi = { ...file(cwd, 'CLAUDE.md'), edits: [{ new_string: 'fine' }, { new_string: fake.github }] };
+  assert.strictEqual(tool(cwd, 'MultiEdit', multi).permissionDecision, 'deny');
+  const notebook = { notebook_path: path.join(cwd, '.dolph/n.ipynb'), new_source: fake.github };
+  assert.strictEqual(tool(cwd, 'NotebookEdit', notebook).permissionDecision, 'deny');
+});
+
+test('hook output is redacted, and ids that look secret-named keep their text', (t) => {
+  const cwd = project(t, { '.env': 'DB_PASS=correcthorse\n' });
+  const dir = path.join(cwd, '.claude/dolph/rules');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'use-token.md'), '---\ndolph:\n  id: use-token\n  match: "prompt: deploy"\n---\nDeploy with correcthorse.\n');
+  assert.match(ask(cwd, 'deploy it'), /- use-token — Deploy with \[redacted\]\./);
+});
+
+test('an unreadable .env silences context but keeps denies, without details', (t) => {
+  const cwd = project(t);
+  rules.save(cwd, { text: 'Use pnpm.', forbid: 'bash: npm test', enforce: 'block' });
+  rules.save(cwd, { text: 'Deploy slowly.', match: 'prompt: deploy' });
+  fs.symlinkSync(path.join(cwd, 'missing'), path.join(cwd, '.env'));
+  const quiet = run('UserPromptSubmit', JSON.stringify({ cwd, prompt: 'deploy' }));
+  assert.deepStrictEqual([quiet.status, quiet.stdout], [0, '']);
+  for (const denied of [bash(cwd, 'npm test'), tool(cwd, 'Write', { ...file(cwd, 'CLAUDE.md'), content: 'x' })]) {
+    assert.strictEqual(denied.permissionDecision, 'deny');
+    assert.match(denied.permissionDecisionReason, /\.env file cannot be read/);
+    assert.doesNotMatch(denied.permissionDecisionReason, /pnpm/);
+  }
+});
+
+test('Stop still asks for its lesson when the sweep throws', (t) => {
+  const cwd = project(t, { 'boom.js': '' });
+  const sweepFile = require.resolve('../scripts/lib/sweep');
+  fs.writeFileSync(path.join(cwd, 'boom.js'), `require(${JSON.stringify(sweepFile)}).sweep = () => { throw new Error('boom'); };\n`);
+  const input = { cwd, session_id: 's1', tool_name: 'Bash' };
+  run('PostToolUseFailure', JSON.stringify({ ...input, tool_input: { command: 'npm test' }, error: 'Exit code 1' }));
+  run('PostToolUse', JSON.stringify({ ...input, tool_input: { command: 'pnpm test' } }));
+  const out = spawnSync(process.execPath, ['-r', path.join(cwd, 'boom.js'), HOOK, 'Stop'], { input: JSON.stringify({ cwd, session_id: 's1' }), encoding: 'utf8', env });
+  assert.strictEqual(JSON.parse(out.stdout).decision, 'block');
 });

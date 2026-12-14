@@ -51,6 +51,6 @@ const blockReason = (broken) =>
   ].join('\n');
 
 const warning = (rule, times) =>
-  `dolph-mem: break ${times} of ${BLOCK_AFTER} for rule ${rule.id}: ${rule.text} The next break blocks this action.`;
+  `dolph-mem: break ${times} of ${BLOCK_AFTER} for rule ${rule.id} — ${rule.text} The next break blocks this action.`;
 
 module.exports = { BLOCK_AFTER, forCall, count, reset, blockReason, warning };

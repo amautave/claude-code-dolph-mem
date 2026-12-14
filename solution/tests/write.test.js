@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { safeWrite, safeRemove } = require('../scripts/lib/write');
+const { safeWrite, safeRemove, isMemoryPath } = require('../scripts/lib/write');
 const { project, read, exists, fake } = require('./helpers');
 
 test('writes redacted content to a memory location', (t) => {
@@ -56,4 +56,19 @@ test('the retired folder is writable, the rest of .claude/dolph is not', (t) => 
   safeWrite(root, '.claude/dolph/retired/x.md', 'x');
   assert.strictEqual(read(root, '.claude/dolph/retired/x.md'), 'x');
   assert.throws(() => safeWrite(root, '.claude/dolph/other.md', 'x'), /refusing/);
+});
+
+test('isMemoryPath names the memory locations and never throws', (t) => {
+  const root = project(t, { 'AGENTS.md': 'mine' });
+  const yes = ['.claude/rules/dolph/x.md', '.claude/dolph/rules/x.md', '.claude/dolph/retired/x.md', '.dolph/state.json', 'CLAUDE.md'];
+  for (const rel of yes) assert.strictEqual(isMemoryPath(root, rel), true, rel);
+  assert.strictEqual(isMemoryPath(root, path.join(root, 'CLAUDE.md')), true);
+  for (const rel of ['.claude/settings.json', 'src/x.js', '../CLAUDE.md', 'AGENTS.md']) {
+    assert.strictEqual(isMemoryPath(root, rel), false, rel);
+  }
+  // A linked CLAUDE.md and a dangling link still count by name.
+  fs.symlinkSync(path.join(root, 'AGENTS.md'), path.join(root, 'CLAUDE.md'));
+  fs.symlinkSync(path.join(root, 'missing'), path.join(root, '.dolph'));
+  assert.strictEqual(isMemoryPath(root, 'CLAUDE.md'), true);
+  assert.strictEqual(isMemoryPath(root, '.dolph/x'), true);
 });

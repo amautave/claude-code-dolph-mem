@@ -27,6 +27,14 @@ const fake = {
   pem: ['-----BEGIN RSA ', 'PRIVATE KEY-----\nMIIEowIBAAKC\n-----END RSA ', 'PRIVATE KEY-----'].join(''),
   url: (password) => `postgres://app:${password}` + '@db:5432/x',
   bearer: 'Bear' + 'er ' + 'abcdef123456'.repeat(2),
+  huggingface: 'h' + 'f_' + 'aB3d'.repeat(9),
+  gitlab: 'gl' + 'pat-' + 'aB3d'.repeat(5),
+  sendgrid: 'S' + 'G.' + 'aB3d'.repeat(5) + '.' + 'eF6g'.repeat(10),
+  digitalocean: 'do' + 'p_v1_' + 'ab12'.repeat(16),
+  shopify: 'shp' + 'at_' + 'ab12'.repeat(8),
+  google: 'ya' + '29.' + 'aB3d'.repeat(8),
+  twilio: 'S' + 'K' + 'ab12'.repeat(8),
+  basic: 'dXNlcjpw' + 'YXNzd29yZA==',
 };
 
 module.exports = { project, read, exists, fake };

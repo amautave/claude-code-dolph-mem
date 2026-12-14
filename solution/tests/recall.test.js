@@ -56,7 +56,7 @@ test('only the 20 most recently written sessions are kept', (t) => {
 
 test('at most 5 rules in full, the rest by id and folder', () => {
   const out = recall.format('head:', ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => rule(id, { why: 'w' })));
-  assert.match(out, /- e: e text \(why: w\)/);
+  assert.match(out, /- e — e text \(why: w\)/);
   assert.doesNotMatch(out, /f text/);
   assert.match(out, /also: f, g \(in \.claude\/rules\/dolph\/\)/);
 });
