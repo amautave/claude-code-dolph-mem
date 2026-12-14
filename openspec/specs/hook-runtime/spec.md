@@ -29,11 +29,15 @@ A hook handler SHALL exit 0 and print nothing to stdout when it has nothing to d
 - **THEN** it exits 0 with empty stdout
 
 ### Requirement: No network
-Hook handlers and plugin scripts SHALL make no network calls.
+Hook handlers and plugin scripts SHALL make no network calls of their own. The only exception is the opt-in model call of `model-assist`, made through the user's Claude Code.
 
 #### Scenario: No network modules
 - **WHEN** the plugin's scripts are searched for `http`, `https`, `net`, `dgram` or `fetch(` usage
 - **THEN** none is found (enforced by a test)
+
+#### Scenario: Only two programs
+- **WHEN** the plugin's scripts are searched for started programs
+- **THEN** only `git` and the model call's `claude` are found (enforced by a test)
 
 ### Requirement: Stop hook output shape
 The Stop handler SHALL print `decision` and `reason` at the top level of its JSON output, not inside `hookSpecificOutput`. Other handlers keep their output inside `hookSpecificOutput`.
