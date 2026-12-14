@@ -5,15 +5,71 @@ const rules = require('./lib/rules');
 const { projectRoot } = require('./lib/project');
 const { looksLikeDecision, indexText, NUDGE } = require('./lib/capture');
 const { approves } = require('./lib/approve');
+const recall = require('./lib/recall');
 
 const context = (text) => text && { additionalContext: text };
 const APPROVED = { permissionDecision: 'allow', permissionDecisionReason: 'dolph-mem saving a rule' };
 
+// The tools scoped rules watch, and the input field that says what they touch.
+const TARGET = {
+  Read: 'file_path',
+  Edit: 'file_path',
+  Write: 'file_path',
+  MultiEdit: 'file_path',
+  NotebookEdit: 'notebook_path',
+  Bash: 'command',
+};
+
+function sessionStart(input) {
+  const root = projectRoot(input);
+  const all = rules.list(root);
+  // Claude Code has just loaded the project-wide rules. Anything shown before a compact or clear is forgotten.
+  if (input.session_id) recall.reset(root, input.session_id, all.filter(recall.isWide));
+  return context(indexText(all));
+}
+
+function userPrompt(input) {
+  const { prompt, session_id: session } = input;
+  const root = projectRoot(input);
+  const all = rules.list(root);
+  // Untracked, project-wide rules would repeat on every prompt.
+  const found = [...recall.forText(all, 'prompt', prompt), ...(session ? all.filter(recall.isWide) : [])];
+  const fresh = recall.unseen(root, session, found);
+  if (fresh.length && session) recall.add(root, session, fresh);
+  const parts = [
+    looksLikeDecision(prompt) && NUDGE,
+    fresh.length > 0 && recall.format('dolph-mem: project rules for this prompt:', fresh),
+  ];
+  return context(parts.filter(Boolean).join('\n\n'));
+}
+
+function preToolUse(input) {
+  const { tool_name: tool, tool_input: args } = input;
+  const session = recall.contextOf(input);
+  if (approves(tool, args)) return APPROVED;
+  if (!Object.hasOwn(TARGET, tool)) return;
+  const root = projectRoot(input);
+  const all = rules.list(root);
+  const target = args?.[TARGET[tool]];
+  const found = tool === 'Bash' ? recall.forText(all, 'bash', target) : recall.forFile(all, root, target);
+  const fresh = recall.unseen(root, session, found);
+  if (!fresh.length) return;
+  const what = tool === 'Bash' ? 'command' : 'file';
+  // Context only arrives after the tool ran, so anything that changes things is held once. Never untracked.
+  const saved = session && recall.add(root, session, fresh);
+  if (!saved || tool === 'Read') return context(recall.format(`dolph-mem: project rules for this ${what}:`, fresh));
+  const reason = recall.format(`dolph-mem: held once. Project rules apply to this ${what}:`, fresh);
+  return {
+    permissionDecision: 'deny',
+    permissionDecisionReason: `${reason}\nFollow them, then run the call again. It will not be held again this session.`,
+  };
+}
+
 // A handler returns the event's hookSpecificOutput fields, or nothing. Later changes add theirs here.
 const handlers = {
-  SessionStart: (input) => context(indexText(rules.list(projectRoot(input)))),
-  UserPromptSubmit: (input) => context(looksLikeDecision(input.prompt) ? NUDGE : ''),
-  PreToolUse: (input) => approves(input.tool_name, input.tool_input) && APPROVED,
+  SessionStart: sessionStart,
+  UserPromptSubmit: userPrompt,
+  PreToolUse: preToolUse,
   PostToolUse() {},
   Stop() {},
 };

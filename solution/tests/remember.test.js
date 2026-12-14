@@ -24,7 +24,7 @@ test('saves every field and prints id and path', (t) => {
   const input = { text: 'Use pnpm, not npm', why: 'the {"lock"} is pnpm: keep it', said_by: 'Ana', said_at: '2026-12-01', paths: ['web/**', 'api/*.{js,ts}'] };
   const { status, stdout } = save(root, input);
   assert.deepStrictEqual([status, stdout], [0, 'saved use-pnpm-not-npm .claude/rules/dolph/use-pnpm-not-npm.md\n']);
-  assert.deepStrictEqual(rules.list(root), [{ ...input, id: 'use-pnpm-not-npm', enforce: 'remind' }]);
+  assert.deepStrictEqual(rules.list(root), [{ ...input, id: 'use-pnpm-not-npm', enforce: 'remind', dir: '.claude/rules/dolph' }]);
 });
 
 test('fills said_by from git and said_at with today', (t) => {
@@ -76,4 +76,14 @@ test('secrets reach neither the file nor its name', (t) => {
   assert.match(content, /\[redacted\]/);
   for (const secret of [fake.github, 'correcthorse']) assert.ok(!content.includes(secret));
   assert.ok(!name.includes('a1b2'));
+});
+
+test('a match rule lands in the plugin folder; paths with match writes nothing', (t) => {
+  const root = project(t);
+  const input = { text: 'Make migrations reversible', why: 'rollbacks', match: 'prompt: migration' };
+  assert.strictEqual(save(root, input).stdout, 'saved make-migrations-reversible .claude/dolph/rules/make-migrations-reversible.md\n');
+  const both = save(root, { text: 'x', why: 'y', match: 'bash: ls', paths: 'db/**' });
+  assert.strictEqual(both.status, 1);
+  assert.match(both.stderr, /not both/);
+  assert.strictEqual(rules.list(root).length, 1);
 });

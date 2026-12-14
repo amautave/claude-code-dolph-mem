@@ -12,6 +12,15 @@ test('writes redacted content to a memory location', (t) => {
   assert.strictEqual(read(root, '.dolph/note'), 'key [redacted]');
 });
 
+test('the match rule folder is writable, the rest of .claude/dolph is not', (t) => {
+  const root = project(t);
+  safeWrite(root, '.claude/dolph/rules/x.md', 'x');
+  assert.strictEqual(read(root, '.claude/dolph/rules/x.md'), 'x');
+  for (const rel of ['.claude/dolph/x.md', '.claude/dolph/rules/../x.md']) {
+    assert.throws(() => safeWrite(root, rel, 'x'), /refusing/, rel);
+  }
+});
+
 test('refuses targets outside the memory locations', (t) => {
   const root = project(t, { '.claude/settings.json': '{}' });
   for (const rel of ['.claude/rules/dolph/../../settings.json', 'README.md', '../outside', '.dolph']) {

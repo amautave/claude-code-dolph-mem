@@ -68,3 +68,90 @@ test('PreToolUse approves the remember skill and stays silent otherwise', (t) =>
   assert.deepStrictEqual([out.hookEventName, out.permissionDecision], ['PreToolUse', 'allow']);
   assert.strictEqual(call('Bash', { command: 'ls' }), '');
 });
+
+// The whole hookSpecificOutput, or {} when the hook is silent.
+function fire(event, input) {
+  const { status, stdout } = run(event, JSON.stringify(input));
+  assert.strictEqual(status, 0);
+  return stdout ? JSON.parse(stdout).hookSpecificOutput : {};
+}
+
+const tool = (cwd, tool_name, tool_input, session_id = 's1') => fire('PreToolUse', { cwd, session_id, tool_name, tool_input });
+const file = (cwd, rel) => ({ file_path: path.join(cwd, rel) });
+const ask = (cwd, prompt) => fire('UserPromptSubmit', { cwd, session_id: 's1', prompt }).additionalContext || '';
+
+function scoped(t) {
+  const cwd = project(t);
+  rules.save(cwd, { text: 'Never edit src/legacy.', why: 'frozen', paths: ['src/legacy/**'] });
+  rules.save(cwd, { text: 'Make migrations reversible.', why: 'rollbacks', match: 'prompt: migration' });
+  rules.save(cwd, { text: 'Run npm test first.', why: 'CI', match: 'bash: git push' });
+  return cwd;
+}
+
+test('a matching prompt shows a task rule once', (t) => {
+  const cwd = scoped(t);
+  assert.strictEqual(ask(cwd, 'fix the navbar colour'), '');
+  assert.match(ask(cwd, 'add a migration for orders'), /reversible\. \(why: rollbacks\)/);
+  assert.strictEqual(ask(cwd, 'another migration'), '');
+});
+
+test('project-wide rules show only when added or changed after the session started', (t) => {
+  const cwd = project(t);
+  rules.save(cwd, { text: 'Use pnpm.' });
+  fire('SessionStart', { cwd, session_id: 's1', source: 'startup' });
+  assert.strictEqual(ask(cwd, 'hello'), '');
+  rules.save(cwd, { text: 'Use tabs.' });
+  const shown = ask(cwd, 'hello');
+  assert.match(shown, /Use tabs/);
+  assert.doesNotMatch(shown, /Use pnpm/);
+});
+
+test('the first edit in scope is held, the retry passes', (t) => {
+  const cwd = scoped(t);
+  assert.deepStrictEqual(tool(cwd, 'Edit', file(cwd, 'src/new/cart.js')), {});
+  const held = tool(cwd, 'Edit', file(cwd, 'src/legacy/cart.js'));
+  assert.strictEqual(held.permissionDecision, 'deny');
+  assert.match(held.permissionDecisionReason, /Never edit src\/legacy[\s\S]*run the call again/);
+  assert.deepStrictEqual(tool(cwd, 'Edit', file(cwd, 'src/legacy/cart.js')), {});
+});
+
+test('a read adds context, and the edit after it is not held', (t) => {
+  const cwd = scoped(t);
+  const read = tool(cwd, 'Read', file(cwd, 'src/legacy/cart.js'));
+  assert.match(read.additionalContext, /Never edit src\/legacy/);
+  assert.strictEqual(read.permissionDecision, undefined);
+  assert.deepStrictEqual(tool(cwd, 'Write', file(cwd, 'src/legacy/cart.js')), {});
+});
+
+test('a moment rule holds its command, and compact makes it hold again', (t) => {
+  const cwd = scoped(t);
+  const push = () => tool(cwd, 'Bash', { command: 'git push origin main' }).permissionDecision;
+  assert.strictEqual(push(), 'deny');
+  assert.strictEqual(push(), undefined);
+  fire('SessionStart', { cwd, session_id: 's1', source: 'compact' });
+  assert.strictEqual(push(), 'deny');
+});
+
+test('without a session id a rule is context, never a deny', (t) => {
+  const cwd = scoped(t);
+  const out = fire('PreToolUse', { cwd, tool_name: 'Edit', tool_input: file(cwd, 'src/legacy/cart.js') });
+  assert.match(out.additionalContext, /Never edit/);
+  assert.strictEqual(out.permissionDecision, undefined);
+});
+
+test('state that cannot be written means no deny', (t) => {
+  const cwd = scoped(t);
+  const dir = path.join(cwd, '.dolph');
+  fs.mkdirSync(dir);
+  fs.chmodSync(dir, 0o500);
+  const out = tool(cwd, 'Bash', { command: 'git push' });
+  fs.chmodSync(dir, 0o700); // before the temp project is removed
+  assert.strictEqual(out.permissionDecision, undefined);
+});
+
+test('main conversation and each subagent are held once each', (t) => {
+  const cwd = scoped(t);
+  const push = (agent_id) =>
+    fire('PreToolUse', { cwd, session_id: 's1', agent_id, tool_name: 'Bash', tool_input: { command: 'git push' } }).permissionDecision;
+  for (const agent of ['a1', undefined, 'a2']) assert.deepStrictEqual([push(agent), push(agent)], ['deny', undefined], agent);
+});

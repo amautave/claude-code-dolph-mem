@@ -11,14 +11,13 @@ const full = {
   said_at: '2026-12-13',
   why: 'Redesign: "checkout" is on branch redesign-checkout # soon',
   until: 'branch redesign-checkout merged',
-  match: 'src/legacy/checkout/**',
   enforce: 'block',
 };
 
 test('every field round trips', (t) => {
   const root = project(t);
   const id = rules.save(root, full);
-  assert.deepStrictEqual(rules.list(root), [{ ...full, id }]);
+  assert.deepStrictEqual(rules.list(root), [{ ...full, id, dir: '.claude/rules/dolph' }]);
 });
 
 test('a project-wide rule has no paths key and defaults to remind', (t) => {
@@ -70,4 +69,35 @@ test('no secret reaches the file or its name', (t) => {
     assert.ok(!file.includes(secret), secret);
   }
   assert.ok(!id.includes('correcthorse'));
+});
+
+const moment = { text: 'Run npm test first.', match: 'bash: git push' };
+
+test('a match rule goes to the plugin folder; list and remove span both', (t) => {
+  const root = project(t);
+  rules.save(root, { text: 'one' });
+  const id = rules.save(root, moment);
+  assert.ok(exists(root, `.claude/dolph/rules/${id}.md`));
+  assert.ok(!exists(root, `.claude/rules/dolph/${id}.md`));
+  assert.deepStrictEqual(rules.list(root).map((r) => r.dir), ['.claude/rules/dolph', '.claude/dolph/rules']);
+  rules.remove(root, id);
+  assert.deepStrictEqual(rules.list(root).map((r) => r.id), ['one']);
+});
+
+test('an id is unique across folders, and an update moves the rule', (t) => {
+  const root = project(t);
+  const id = rules.save(root, { text: 'Use pnpm.' });
+  assert.strictEqual(rules.save(root, { text: 'Use pnpm!', match: 'prompt: install' }), 'use-pnpm-2');
+  rules.save(root, { id, text: 'Use pnpm.', match: 'bash: npm' });
+  assert.ok(exists(root, '.claude/dolph/rules/use-pnpm.md'));
+  assert.ok(!exists(root, '.claude/rules/dolph/use-pnpm.md'));
+});
+
+test('a bad match or two scopes is refused and writes nothing', (t) => {
+  const root = project(t);
+  for (const bad of [{ match: 'bash: git (push' }, { match: 'tool: Edit' }, { match: '' }]) {
+    assert.throws(() => rules.save(root, { text: 'x', ...bad }), /match is/);
+  }
+  assert.throws(() => rules.save(root, { text: 'x', paths: ['db/**'], match: 'prompt: migration' }), /not both/);
+  assert.ok(!exists(root, '.claude'));
 });

@@ -20,7 +20,8 @@ function allowed(root, rel) {
   const real = realTarget(target);
   const realRoot = fs.realpathSync(root);
   const inside = (...dir) => real.startsWith(path.join(realRoot, ...dir) + path.sep);
-  if (real !== path.join(realRoot, 'CLAUDE.md') && !inside('.claude', 'rules', 'dolph') && !inside('.dolph')) {
+  const dirs = [['.claude', 'rules', 'dolph'], ['.claude', 'dolph', 'rules'], ['.dolph']];
+  if (real !== path.join(realRoot, 'CLAUDE.md') && !dirs.some((dir) => inside(...dir))) {
     throw new Error(`dolph: refusing to touch ${rel}`);
   }
   return real;

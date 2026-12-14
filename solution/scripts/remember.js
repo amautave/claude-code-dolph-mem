@@ -27,7 +27,7 @@ function parse(input) {
   const fields = {};
   input.split(/\r?\n/).forEach((line, i) => {
     if (!line.trim()) return;
-    const found = line.match(/^(text|why|said_by|said_at|until|id|paths):(.*)$/);
+    const found = line.match(/^(text|why|said_by|said_at|until|id|paths|match):(.*)$/);
     if (!found) throw new Error(`line ${i + 1} is not "field: value"`);
     const [, key, value] = found;
     if (key === 'paths') (fields.paths ||= []).push(value.trim());
@@ -38,7 +38,7 @@ function parse(input) {
 }
 
 function run() {
-  const { text, why, paths, until, id, said_by, said_at } = parse(fs.readFileSync(0, 'utf8'));
+  const { text, why, paths, match, until, id, said_by, said_at } = parse(fs.readFileSync(0, 'utf8'));
   if (!filled(text)) throw new Error('text is required');
   if (!filled(why)) throw new Error('why is required');
   if (paths && !paths.every(filled)) throw new Error('paths needs a glob');
@@ -49,11 +49,12 @@ function run() {
     text,
     why,
     paths,
+    match,
     until,
     said_by: filled(said_by) ? said_by : gitName(root) || 'user',
     said_at: filled(said_at) ? said_at : new Date().toISOString().slice(0, 10),
   });
-  process.stdout.write(`saved ${saved} ${path.posix.join('.claude', 'rules', 'dolph', `${saved}.md`)}\n`);
+  process.stdout.write(`saved ${saved} ${path.posix.join(match === undefined ? rules.DIRS.native : rules.DIRS.plugin, `${saved}.md`)}\n`);
 }
 
 try {

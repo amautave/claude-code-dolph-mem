@@ -5,14 +5,26 @@ const path = require('path');
 const { redactor } = require('./redact');
 const { safeWrite, safeRemove } = require('./write');
 
-const DIR = path.join('.claude', 'rules', 'dolph');
+// Claude Code loads `native` itself. It never reads `plugin`, so rules with a `match` show only when they match.
+const DIRS = { native: '.claude/rules/dolph', plugin: '.claude/dolph/rules' };
 const FIELDS = ['said_by', 'said_at', 'why', 'until', 'match', 'enforce'];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const fileFor = (id) => {
+const fileFor = (dir, id) => {
   if (!ID.test(id)) throw new Error(`dolph: bad rule id ${JSON.stringify(id)}`);
-  return path.join(DIR, `${id}.md`);
+  return path.join(dir, `${id}.md`);
 };
+
+// `prompt: <regex>` or `bash: <regex>`. Null for anything we can't run.
+function matcher(match) {
+  const found = /^(prompt|bash):\s*(.+)$/.exec(match || '');
+  if (!found) return null;
+  try {
+    return { kind: found[1], pattern: new RegExp(found[2], 'i') };
+  } catch {
+    return null;
+  }
+}
 
 const slug = (text) =>
   text.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48).replace(/^-+|-+$/g, '') || 'rule';
@@ -64,27 +76,35 @@ function save(root, rule) {
   out.enforce = out.enforce || 'remind';
   if (!['remind', 'block'].includes(out.enforce)) throw new Error('dolph: enforce is remind or block');
 
+  if (out.match !== undefined) {
+    if (out.paths && out.paths.length) throw new Error('dolph: choose paths or match, not both');
+    if (!matcher(out.match)) throw new Error('dolph: match is "prompt: <regex>" or "bash: <regex>"');
+  }
+  const [dir, other] = out.match === undefined ? [DIRS.native, DIRS.plugin] : [DIRS.plugin, DIRS.native];
+
   out.id = rule.id;
   if (!out.id) {
     const base = slug(out.text);
     out.id = base;
-    for (let n = 2; fs.existsSync(path.join(root, fileFor(out.id))); n++) out.id = `${base}-${n}`;
+    const taken = (id) => Object.values(DIRS).some((d) => fs.existsSync(path.join(root, fileFor(d, id))));
+    for (let n = 2; taken(out.id); n++) out.id = `${base}-${n}`;
   }
-  safeWrite(root, fileFor(out.id), serialize(out));
+  safeWrite(root, fileFor(dir, out.id), serialize(out));
+  safeRemove(root, fileFor(other, out.id)); // an update can move a rule: it must not exist twice
   return out.id;
 }
 
-function list(root) {
+function listDir(root, dir) {
   let names;
   try {
-    names = fs.readdirSync(path.join(root, DIR));
+    names = fs.readdirSync(path.join(root, dir));
   } catch {
     return [];
   }
   const rules = [];
   for (const name of names.filter((n) => n.endsWith('.md')).sort()) {
     try {
-      rules.push(parse(fs.readFileSync(path.join(root, DIR, name), 'utf8')));
+      rules.push({ ...parse(fs.readFileSync(path.join(root, dir, name), 'utf8')), dir });
     } catch {
       // a broken file must not hide the other rules
     }
@@ -92,6 +112,10 @@ function list(root) {
   return rules;
 }
 
-const remove = (root, id) => safeRemove(root, fileFor(id));
+const list = (root) => Object.values(DIRS).flatMap((dir) => listDir(root, dir));
 
-module.exports = { save, list, remove, parse, serialize };
+function remove(root, id) {
+  for (const dir of Object.values(DIRS)) safeRemove(root, fileFor(dir, id));
+}
+
+module.exports = { save, list, remove, parse, serialize, matcher, DIRS };

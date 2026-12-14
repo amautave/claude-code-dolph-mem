@@ -35,3 +35,9 @@ test('index stays short', () => {
   assert.strictEqual(text.match(/^- /gm).length, 20);
   assert.match(text, /and 3 more/);
 });
+
+test('index lists task and moment rules', () => {
+  const text = indexText([rule('a'), { id: 'push', match: 'bash: git push', text: 'Test first.' }]);
+  assert.match(text, /1 project-wide rule is loaded/);
+  assert.match(text, /- push \[bash: git push\]: Test first\./);
+});

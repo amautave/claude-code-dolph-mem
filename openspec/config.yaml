@@ -17,6 +17,8 @@ context: |
   Memory design (hybrid, agreed):
   - One markdown file per rule in <project>/.claude/rules/dolph/<id>.md. Native `paths:` frontmatter
     gives folder scope; a `dolph:` frontmatter block holds id, said_by, said_at, why, until, match, enforce.
+  - Task and moment rules have `match: "prompt: <regex>"` or `"bash: <regex>"` instead of `paths` and live in
+    <project>/.claude/dolph/rules/<id>.md, which Claude Code does not load; only the plugin shows them.
   - Project-wide lines only in a plugin-owned block of CLAUDE.md (<!-- dolph:start --> / <!-- dolph:end -->).
   - Local, gitignored <project>/.dolph/state.json holds break counters and the failure log (redacted).
   - Hooks: SessionStart (retire/stale check, index), UserPromptSubmit (capture nudge, task scope),

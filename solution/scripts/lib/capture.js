@@ -36,7 +36,8 @@ const short = (text) => {
 function indexText(rules) {
   if (!rules.length) return '';
   const scoped = rules.filter((r) => r.paths && r.paths.length);
-  const wide = rules.length - scoped.length;
+  const matched = rules.filter((r) => r.match !== undefined && !scoped.includes(r));
+  const wide = rules.length - scoped.length - matched.length;
   const lines = [
     `dolph-mem project memory: ${wide} project-wide ${wide === 1 ? 'rule is' : 'rules are'} loaded from .claude/rules/dolph/.`,
   ];
@@ -44,6 +45,12 @@ function indexText(rules) {
     lines.push('Folder-scoped rules (load when you work on matching files):');
     for (const r of scoped.slice(0, LIMIT)) lines.push(`- ${r.id} [${r.paths.join(', ')}]: ${short(r.text)}`);
     if (scoped.length > LIMIT) lines.push(`…and ${scoped.length - LIMIT} more in .claude/rules/dolph/`);
+  }
+  if (matched.length) {
+    const room = Math.max(LIMIT - scoped.length, 0); // one limit for both lists
+    lines.push('Task and moment rules (shown when they match):');
+    for (const r of matched.slice(0, room)) lines.push(`- ${r.id} [${r.match}]: ${short(r.text)}`);
+    if (matched.length > room) lines.push(`…and ${matched.length - room} more in .claude/dolph/rules/`);
   }
   lines.push('Save new lasting decisions with the dolph-mem:remember skill.');
   return lines.join('\n');
