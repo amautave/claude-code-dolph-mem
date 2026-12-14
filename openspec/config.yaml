@@ -23,12 +23,13 @@ context: |
     retires the rule at SessionStart; free text and stale rules are only proposed to the user.
   - Retired rules move to <project>/.claude/dolph/retired/<id>.md (committed; nothing loads it).
     Kept proposals are `id#hash` entries in state.json.
-  - Project-wide lines only in a plugin-owned block of CLAUDE.md (<!-- dolph:start --> / <!-- dolph:end -->).
+  - The plugin never writes CLAUDE.md. Project-wide rules are rule files, which Claude Code loads itself.
   - Local, gitignored <project>/.dolph/state.json holds break counters and the failure log (redacted:
     `failures[]` of {context, at, command, error, fix, between, retried, offered}, max 50).
   - Hooks: SessionStart (retire/stale check, index), UserPromptSubmit (capture nudge, task scope),
     PreToolUse (inject scoped rules, block enforced rules), PostToolUseFailure (log failed Bash),
-    PostToolUse (pair a later success with a failure),
+    PostToolUse (pair a later success with a failure, log a failure hidden by a pipe),
+    SubagentStart (task rules of the delegated task),
     Stop (blocks once to turn failure->fix into a lesson).
   - `forbid: "bash: <regex>"` or `"edit: <glob>"` names the action that breaks a rule (`match`/`paths` only say when
     to remind). Escalation: the second break turns remind -> block. The count is in state.json (`breaks`), the

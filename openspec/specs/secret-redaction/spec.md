@@ -7,7 +7,7 @@ Guarantees that nothing the plugin keeps between sessions holds a secret, by for
 ## Requirements
 
 ### Requirement: Single write path
-Every file the plugin persists (rule files, the `CLAUDE.md` block, `.dolph/` files) SHALL be written through one write function that redacts the content before it reaches disk.
+Every file the plugin persists (rule files and `.dolph/` files) SHALL be written through one write function that redacts the content before it reaches disk.
 
 #### Scenario: No other writer
 - **WHEN** the plugin's scripts are searched for file-writing calls
@@ -18,14 +18,14 @@ Every file the plugin persists (rule files, the `CLAUDE.md` block, `.dolph/` fil
 - **THEN** neither the file content nor the file name holds it
 
 ### Requirement: User text is left as written
-Redaction SHALL apply to what the plugin writes, not to the user's own text in `CLAUDE.md` outside the plugin block.
+The plugin SHALL NOT write to the project's `CLAUDE.md`.
 
 #### Scenario: User line that looks secret
-- **WHEN** `CLAUDE.md` holds a user line with a secret-named assignment and the plugin rewrites its block
-- **THEN** that line is byte-identical
+- **WHEN** `CLAUDE.md` holds a user line with a secret-named assignment and a session starts and ends
+- **THEN** the file is byte-identical
 
 ### Requirement: Writes confined to memory locations
-The write path SHALL refuse any target outside `<project>/.claude/rules/dolph/`, `<project>/.claude/dolph/rules/`, `<project>/.claude/dolph/retired/`, `<project>/.dolph/` and `<project>/CLAUDE.md`, including targets reached through `..` or symlinks.
+The write path SHALL refuse any target outside `<project>/.claude/rules/dolph/`, `<project>/.claude/dolph/rules/`, `<project>/.claude/dolph/retired/` and `<project>/.dolph/`, including targets reached through `..` or symlinks.
 
 #### Scenario: Path escape refused
 - **WHEN** a write targets `<project>/.claude/rules/dolph/../../settings.json`
@@ -42,6 +42,10 @@ The write path SHALL refuse any target outside `<project>/.claude/rules/dolph/`,
 #### Scenario: Rest of .claude/dolph refused
 - **WHEN** a write targets `<project>/.claude/dolph/other.md`
 - **THEN** the write fails and no file changes
+
+#### Scenario: CLAUDE.md refused
+- **WHEN** a write targets `<project>/CLAUDE.md`
+- **THEN** the write fails and the file is unchanged
 
 ### Requirement: Known token shapes are masked
 The write path SHALL replace any substring matching a known secret shape with `[redacted]`. The base set covers at least: Anthropic/OpenAI `sk-` keys, GitHub tokens (`ghp_`, `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`), npm tokens, AWS access key ids, Slack tokens, PEM private key blocks, a user and password written inside a URL, and bearer tokens.
@@ -107,7 +111,7 @@ Besides the base set, the write path SHALL mask Hugging Face (`hf_`), GitLab (`g
 - **THEN** the written content is unchanged
 
 ### Requirement: Stored files are swept
-At session start and at the end of each turn, the plugin SHALL re-redact every file it owns: rule files in its rule folders, retired rules, its state file and its block in `CLAUDE.md`. A file SHALL be rewritten only if redaction changes it, and only through the redacting write path. The user's own `CLAUDE.md` lines SHALL stay byte-identical.
+At session start and at the end of each turn, the plugin SHALL re-redact every file it owns: rule files in its rule folders, retired rules and its state file. A file SHALL be rewritten only if redaction changes it, and only through the redacting write path.
 
 #### Scenario: Secret written around the write path
 - **WHEN** a rule file in `.claude/rules/dolph/` holds a `ghp_` token that was put there by a Bash command

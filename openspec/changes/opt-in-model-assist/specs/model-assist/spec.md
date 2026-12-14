@@ -49,6 +49,10 @@ With model assist on, the plugin SHALL ask the model which pending failure pairs
 - **WHEN** the only pending pair is a mistyped command and its correction, and the model rejects it
 - **THEN** the Stop hook does not block
 
+#### Scenario: Rejected pairs are not asked again
+- **WHEN** the model rejects a pair at Stop
+- **THEN** the pair is marked offered and the next Stop does not send it again
+
 ### Requirement: Model use is explained
 The README SHALL say that model assist is off by default, how to turn it on, what is sent, when, and which model is used.
 

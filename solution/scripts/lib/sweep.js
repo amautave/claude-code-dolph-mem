@@ -3,7 +3,6 @@
 const fs = require('fs');
 const path = require('path');
 const rules = require('./rules');
-const claudemd = require('./claudemd');
 const { redactor } = require('./redact');
 const { safeWrite, safeRemove } = require('./write');
 
@@ -60,15 +59,6 @@ function stateFile(root, clean) {
   return 1;
 }
 
-// Only the plugin's block. The user's own lines are never read for secrets or changed.
-function block(root, clean) {
-  const lines = claudemd.readBlock(root);
-  const next = lines.map(clean);
-  if (next.every((line, i) => line === lines[i])) return 0;
-  claudemd.writeBlock(root, next);
-  return 1;
-}
-
 // How many files were rewritten. Throws, having touched nothing, if a .env can't be read.
 function sweep(root) {
   const clean = redactor(root);
@@ -90,7 +80,6 @@ function sweep(root) {
     for (const name of names.filter((n) => n.endsWith('.md'))) attempt(() => ruleFile(root, clean, dir, name));
   }
   attempt(() => stateFile(root, clean));
-  attempt(() => block(root, clean));
   return count;
 }
 

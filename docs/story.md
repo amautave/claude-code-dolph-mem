@@ -13,7 +13,7 @@ Days: [Remember](#day-1-remember) · [Scope](#day-2-scope) · [Learn](#day-3-lea
 ```mermaid
 flowchart LR
   subgraph Claude Code session
-    H[Hooks<br/>SessionStart, UserPromptSubmit,<br/>PreToolUse, PostToolUse,<br/>PostToolUseFailure, Stop]
+    H[Hooks<br/>SessionStart, UserPromptSubmit,<br/>PreToolUse, PostToolUse,<br/>PostToolUseFailure, SubagentStart, Stop]
     S[Skills<br/>remember, retire, tidy]
   end
   S --> W[One write path<br/>masks secrets]
@@ -109,7 +109,8 @@ sequenceDiagram
 ```
 
 > **Claude:** This one is a real lesson about the project: tests need the local test database running first. I'll save it.
-> … The memory plugin also asks for a block on the failing command. I left that out on purpose: the command was `pnpm test`, and another project rule requires running it before every push, so blocking it would make the two rules conflict.
+
+The fix ran `pnpm test` again, so the command still works: the plugin asks for a reminder only, with no `forbid`.
 
 ```markdown
 ---
@@ -126,7 +127,7 @@ Start the local test database with node scripts/db.js up before running pnpm tes
 
 Next session, "run the tests": Claude runs `node scripts/db.js up && pnpm test` the first time.
 
-Your run may differ. A lesson needs a command that fails. If Claude starts the database before the first test run, or pipes the output (`pnpm test | tail`, which exits 0), the plugin sees no failure and asks for nothing. Both happened in a second run.
+Your run may differ. A lesson needs a command that fails. If Claude starts the database before the first test run, the plugin sees no failure and asks for nothing. That happened in a second run. A piped run (`pnpm test | tail`, which exits 0) is logged only when the output holds a known failure marker.
 
 ## Day 4: Block
 

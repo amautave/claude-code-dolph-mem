@@ -9,7 +9,7 @@ const retire = require('../scripts/lib/retire');
 const { project, read, exists, fake } = require('./helpers');
 
 const HOOK = path.join(__dirname, '..', 'scripts', 'hook.js');
-const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop'];
+const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'Stop'];
 const env = { ...process.env };
 delete env.CLAUDE_PROJECT_DIR; // the input's cwd decides the project in these tests
 const run = (event, input) => spawnSync(process.execPath, [HOOK, event], { input, encoding: 'utf8', env });
@@ -357,4 +357,52 @@ test('Stop still asks for its lesson when the sweep throws', (t) => {
   run('PostToolUse', JSON.stringify({ ...input, tool_input: { command: 'pnpm test' } }));
   const out = spawnSync(process.execPath, ['-r', path.join(cwd, 'boom.js'), HOOK, 'Stop'], { input: JSON.stringify({ cwd, session_id: 's1' }), encoding: 'utf8', env });
   assert.strictEqual(JSON.parse(out.stdout).decision, 'block');
+});
+
+const launch = (cwd, id, prompt, more = { subagent_type: 'general-purpose' }) =>
+  ({ cwd, session_id: 's1', tool_name: 'Agent', tool_use_id: id, tool_input: { prompt, ...more } });
+const started = (cwd, agent, type = 'general-purpose') => context('SubagentStart', { cwd, session_id: 's1', agent_id: agent, agent_type: type });
+function delegating(t) {
+  const cwd = project(t);
+  rules.save(cwd, { id: 'down-step', text: 'Write a down step.', match: 'prompt: migrat' });
+  return cwd;
+}
+const queueLaunch = (input) => assert.strictEqual(run('PreToolUse', JSON.stringify(input)).stdout, '');
+
+test('a task rule reaches the subagent whose task matches, and the launch gets no decision', (t) => {
+  const cwd = delegating(t);
+  queueLaunch(launch(cwd, 't1', 'write the migration for orders'));
+  queueLaunch(launch(cwd, 't2', 'rename a button'));
+  assert.ok(!read(cwd, '.dolph/state.json').includes('orders'));
+  assert.match(started(cwd, 'a1'), /down-step — Write a down step\./);
+  assert.strictEqual(started(cwd, 'a2'), '');
+});
+
+test('queued launches are taken by type, and one without a type is general-purpose', (t) => {
+  const cwd = delegating(t);
+  queueLaunch(launch(cwd, 't1', 'migrate', {}));
+  assert.strictEqual(started(cwd, 'a1', 'Explore'), '');
+  assert.match(started(cwd, 'a2'), /down-step/);
+});
+
+test('a failed launch leaves no rule behind', (t) => {
+  const cwd = delegating(t);
+  queueLaunch(launch(cwd, 't1', 'migrate'));
+  run('PostToolUseFailure', JSON.stringify({ ...launch(cwd, 't1', 'migrate'), error: 'denied' }));
+  queueLaunch(launch(cwd, 't2', 'rename a button'));
+  assert.strictEqual(started(cwd, 'a1'), '');
+});
+
+test('with no task rule a launch writes nothing', (t) => {
+  const cwd = project(t);
+  queueLaunch(launch(cwd, 't1', 'migrate'));
+  assert.ok(!exists(cwd, '.dolph'));
+});
+
+test('a piped failing test is logged without its pipe', (t) => {
+  const cwd = project(t);
+  const input = { cwd, session_id: 's1', tool_name: 'Bash', tool_input: { command: 'pnpm test 2>&1 | tail -50' } };
+  run('PostToolUse', JSON.stringify({ ...input, tool_response: { stdout: ' ELIFECYCLE  Test failed.', stderr: '' } }));
+  const [entry] = JSON.parse(read(cwd, '.dolph/state.json')).failures;
+  assert.deepStrictEqual([entry.command, entry.error], ['pnpm test', 'ELIFECYCLE Test failed.']);
 });

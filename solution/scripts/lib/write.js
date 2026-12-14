@@ -17,14 +17,16 @@ function realTarget(target) {
 
 const DIRS = [['.claude', 'rules', 'dolph'], ['.claude', 'dolph', 'rules'], ['.claude', 'dolph', 'retired'], ['.dolph']];
 
-const inMemory = (root, target) =>
-  target === path.join(root, 'CLAUDE.md') || DIRS.some((dir) => target.startsWith(path.join(root, ...dir) + path.sep));
+const inMemory = (root, target) => DIRS.some((dir) => target.startsWith(path.join(root, ...dir) + path.sep));
+
+// The plugin never writes CLAUDE.md, but Claude's own edits to it are still checked for secrets.
+const guarded = (root, target) => target === path.join(root, 'CLAUDE.md') || inMemory(root, target);
 
 // Never throws. True by name or by where it resolves: the edit guard must not miss a linked CLAUDE.md.
 function isMemoryPath(root, rel) {
-  if (inMemory(path.resolve(root), path.resolve(root, rel))) return true;
+  if (guarded(path.resolve(root), path.resolve(root, rel))) return true;
   try {
-    return inMemory(fs.realpathSync(root), realTarget(path.resolve(root, rel)));
+    return guarded(fs.realpathSync(root), realTarget(path.resolve(root, rel)));
   } catch {
     return false;
   }
@@ -37,11 +39,10 @@ function allowed(root, rel) {
   return real;
 }
 
-// `wrap` places the redacted text inside content that isn't ours (the user's CLAUDE.md), left as it is.
-function safeWrite(root, rel, text, wrap = (clean) => clean) {
+function safeWrite(root, rel, text) {
   const target = allowed(root, rel);
   if (redact(rel, root) !== rel) throw new Error('dolph: refusing a file name that holds a secret');
-  const content = wrap(redact(text, root));
+  const content = redact(text, root);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.tmp-${process.pid}`;
   try {

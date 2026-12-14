@@ -62,21 +62,6 @@ The plugin SHALL list all rules in `.claude/rules/dolph/` with their parsed fron
 - **WHEN** `.claude/rules/dolph/` holds a file with malformed frontmatter
 - **THEN** listing returns the other rules and does not throw
 
-### Requirement: Plugin-owned CLAUDE.md block
-The plugin SHALL keep project-wide lines only between `<!-- dolph:start -->` and `<!-- dolph:end -->` in the project's `CLAUDE.md`. It SHALL replace the block's content as a whole and SHALL NOT change any text outside it.
-
-#### Scenario: Block added to existing CLAUDE.md
-- **WHEN** the plugin writes block lines and `CLAUDE.md` has no markers
-- **THEN** the block is appended at the end and the earlier content is byte-identical
-
-#### Scenario: Block replaced
-- **WHEN** the plugin writes new lines and the markers exist
-- **THEN** only the text between the markers changes
-
-#### Scenario: No CLAUDE.md
-- **WHEN** the plugin writes block lines and the project has no `CLAUDE.md`
-- **THEN** `CLAUDE.md` is created holding only the block
-
 ### Requirement: Local state stays out of git
 The plugin SHALL keep counters and logs in `<project>/.dolph/state.json`, and SHALL make sure `<project>/.dolph/.gitignore` exists with content `*` whenever it writes into `.dolph/`. A missing or unreadable state file SHALL read as empty state.
 

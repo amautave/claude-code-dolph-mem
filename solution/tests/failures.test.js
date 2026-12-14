@@ -126,3 +126,69 @@ test('a blocked or held call is not a failure', () => {
   for (const error of ['dolph-mem: blocked. x', 'dolph-mem: held once. x']) assert.ok(failures.skip('npm test', error), error);
   assert.ok(!failures.skip('npm test', 'Exit code 1'));
 });
+
+const hiddenLine = (command, stdout) => failures.hidden(command, { stdout, stderr: '' });
+
+test('a chain of reads and git reads are neither failures nor fixes', (t) => {
+  const root = project(t);
+  log(root, 'git ls-files && cat package.json && head src/*.js');
+  assert.ok(!exists(root, '.dolph'));
+  log(root, 'git push');
+  pass(root, 'git branch -a && git log --oneline');
+  assert.deepStrictEqual([entries(root)[0].fix, entries(root)[0].between], [undefined, ['git branch -a && git log --oneline']]);
+  assert.ok(!failures.skip('git branch feature/x'));
+});
+
+test('no forbid for a command that still works, piped or not', (t) => {
+  for (const tail of ['', ' 2>&1 | tail -50']) {
+    const root = project(t);
+    log(root, `pnpm test${tail}`);
+    pass(root, `node scripts/db.js up && pnpm test${tail}`);
+    assert.match(failures.lesson(root, 's1', []), /no `forbid` for `pnpm test`/);
+  }
+  const root = project(t);
+  log(root, 'npm test');
+  pass(root, 'pnpm test');
+  assert.doesNotMatch(failures.lesson(root, 's1', []), /no `forbid` for/);
+});
+
+test('a shared pipe stage pairs nothing', (t) => {
+  const root = project(t);
+  log(root, 'node report.js | tail -5');
+  pass(root, 'make build | tail -5');
+  assert.strictEqual(entries(root)[0].fix, undefined);
+});
+
+test('a third failure is offered, then only after three more', (t) => {
+  const root = project(t);
+  const fail = (session) => log(root, 'make deploy', session, 'no key');
+  fail('s1');
+  fail('s2');
+  assert.strictEqual(failures.lesson(root, 's2', []), undefined);
+  fail('s3');
+  assert.strictEqual(failures.lesson(root, 'other', []), undefined);
+  assert.match(failures.lesson(root, 's3', []), /`make deploy` \(`no key`\)/);
+  fail('s3');
+  fail('s3');
+  assert.strictEqual(failures.lesson(root, 's3', []), undefined);
+  fail('s3');
+  assert.match(failures.lesson(root, 's3', []), /make deploy/);
+});
+
+test('a success resets the count, in any context', (t) => {
+  const root = project(t);
+  log(root, 'make deploy');
+  log(root, 'make deploy');
+  pass(root, 'make deploy', 's2');
+  log(root, 'make deploy');
+  assert.strictEqual(failures.lesson(root, 's1', []), undefined);
+});
+
+test('a failure hidden by a pipe is told from healthy output', () => {
+  assert.strictEqual(hiddenLine('pnpm test 2>&1 | tail -50', 'x\n ELIFECYCLE  Test failed.\ny'), ' ELIFECYCLE  Test failed.');
+  assert.ok(hiddenLine('pytest | tee out.log', 'Traceback (most recent call last):'));
+  assert.strictEqual(hiddenLine('cat build.log | tail -20', 'npm ERR! x'), undefined);
+  assert.strictEqual(hiddenLine('node report.js | tail -5', '0 errors'), undefined);
+  assert.strictEqual(hiddenLine('pnpm test', 'ELIFECYCLE'), undefined);
+  assert.strictEqual(hiddenLine('pnpm test || tail x', 'ELIFECYCLE'), undefined);
+});

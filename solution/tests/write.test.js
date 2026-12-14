@@ -58,6 +58,12 @@ test('the retired folder is writable, the rest of .claude/dolph is not', (t) => 
   assert.throws(() => safeWrite(root, '.claude/dolph/other.md', 'x'), /refusing/);
 });
 
+test('CLAUDE.md is not a write target', (t) => {
+  const root = project(t, { 'CLAUDE.md': 'mine' });
+  assert.throws(() => safeWrite(root, 'CLAUDE.md', 'x'), /refusing/);
+  assert.strictEqual(read(root, 'CLAUDE.md'), 'mine');
+});
+
 test('isMemoryPath names the memory locations and never throws', (t) => {
   const root = project(t, { 'AGENTS.md': 'mine' });
   const yes = ['.claude/rules/dolph/x.md', '.claude/dolph/rules/x.md', '.claude/dolph/retired/x.md', '.dolph/state.json', 'CLAUDE.md'];

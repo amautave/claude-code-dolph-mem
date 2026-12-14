@@ -14,7 +14,7 @@ When a Bash command fails (a non-zero exit or an error reported by Claude Code),
 - **THEN** the failure log does not change
 
 ### Requirement: Normal failures are not logged
-The plugin SHALL NOT log a failure when the call was interrupted or denied, when the plugin's own scoped recall held it, when the command is one whose non-zero exit is a normal answer (`grep`, `rg`, `test`, `[`, `diff`, `cmp`, `which`, `command -v`, `git diff --quiet`), when every part of the command only reads, or when the command runs one of the plugin's own scripts.
+The plugin SHALL NOT log a failure when the call was interrupted or denied, when the plugin's own scoped recall held it, when the command is one whose non-zero exit is a normal answer (`grep`, `rg`, `test`, `[`, `diff`, `cmp`, `which`, `command -v`, `git diff --quiet`), when every part of the command only looks, or when the command runs one of the plugin's own scripts.
 
 #### Scenario: Held once by a rule
 - **WHEN** the PreToolUse hook holds `git push` once because rule `test-before-push` matches, and Claude Code reports the held call as a failure
@@ -57,11 +57,11 @@ When Claude ends a turn and the session has fixed failures not yet offered, the 
 ## ADDED Requirements
 
 ### Requirement: Failures hidden by a pipe
-When a command whose last pipe stage is `tail`, `head` or `tee` exits 0 and its output holds a failure marker printed by the tool that ran (`ELIFECYCLE`, `npm error`, `npm ERR!`, `command not found`, a Python traceback), the plugin SHALL treat it as failed. It SHALL NOT do so for a command without such a pipe, or one that only reads.
+When a command whose last pipe stage is `tail`, `head` or `tee` exits 0 and its output holds a failure marker printed by the tool that ran (`ELIFECYCLE`, `npm error`, `npm ERR!`, `command not found`, a Python traceback), the plugin SHALL treat it as failed. It SHALL NOT do so for a command without such a pipe, or one that only looks. The error of such an entry SHALL be the line that holds the marker.
 
 #### Scenario: Piped test run
 - **WHEN** `pnpm test 2>&1 | tail -50` exits 0 and its output holds `ELIFECYCLE`
-- **THEN** the failure log holds that command
+- **THEN** the failure log holds `pnpm test`, with the `ELIFECYCLE` line as its error
 
 #### Scenario: Reading a log file
 - **WHEN** `cat build.log | tail -20` prints a line with `npm ERR!`
@@ -71,6 +71,13 @@ When a command whose last pipe stage is `tail`, `head` or `tee` exits 0 and its 
 - **WHEN** `node report.js | tail -5` prints `0 errors`
 - **THEN** the failure log does not change
 
+### Requirement: Pipe tails are not part of a command
+The plugin SHALL store, pair and compare every command without its trailing `| tail`, `| head` and `| tee` stages and without `2>&1`.
+
+#### Scenario: Shared pipe stage
+- **WHEN** `node report.js | tail -5` failed and `make build | tail -5` succeeds
+- **THEN** the failure stays open
+
 ### Requirement: No block for a command that still works
 When the fix of a failure runs the failed command again, the Stop hook's reason SHALL ask for a reminder rule only and SHALL say to add no `forbid` for it.
 
@@ -78,16 +85,24 @@ When the fix of a failure runs the failed command again, the Stop hook's reason 
 - **WHEN** `pnpm test` failed and `node scripts/db.js up && pnpm test` succeeded
 - **THEN** the reason asks for no `forbid` on `pnpm test`
 
+#### Scenario: Piped failure, rerun after the missing step
+- **WHEN** `pnpm test 2>&1 | tail -50` failed and `node scripts/db.js up && pnpm test 2>&1 | tail -50` succeeded
+- **THEN** the reason asks for no `forbid` on `pnpm test`
+
 #### Scenario: Look-alike command
 - **WHEN** `npm test` failed and `pnpm test` succeeded
 - **THEN** the reason still asks for a `forbid` on `npm test`
 
 ### Requirement: Repeated failure without a fix
-When the same command has failed 3 times with no success of it since, the Stop hook of a session that saw one of those failures SHALL offer it once, asking for a reminder rule with no `forbid` if the cause is a fact about the project.
+When the same command has failed 3 times with no success of it since, and none of those failures was offered before, the Stop hook of a session that saw one of them SHALL offer the command, asking for a reminder rule with no `forbid` if the cause is a fact about the project. It SHALL then mark all of those failures as offered.
 
 #### Scenario: Third failure
 - **WHEN** `make deploy` fails for the third time, across sessions, and never succeeded, and Claude stops
 - **THEN** the Stop hook blocks once, naming `make deploy` and its last error
+
+#### Scenario: Offered again only after three more
+- **WHEN** `make deploy` was offered and then fails twice more
+- **THEN** the Stop hook does not offer it until it fails a third time
 
 #### Scenario: Success resets the count
 - **WHEN** `make deploy` failed twice, then succeeded, then failed once

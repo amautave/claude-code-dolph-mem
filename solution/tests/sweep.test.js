@@ -28,10 +28,10 @@ test('a .env value added after the save is cleaned, in rules and state', (t) => 
 });
 
 test('clean files are not rewritten', (t) => {
-  const root = project(t, { 'CLAUDE.md': '<!-- dolph:start -->\n- fine\n<!-- dolph:end -->\n' });
+  const root = project(t);
   rules.save(root, { id: 'deploy', text: 'Deploy on Mondays.', paths: ['src/**'] });
   state.write(root, { breaks: { 'api-key': { count: 1 } } });
-  const files = [RULE, '.dolph/state.json', 'CLAUDE.md'];
+  const files = [RULE, '.dolph/state.json'];
   const past = new Date('2020-01-01');
   for (const rel of files) fs.utimesSync(path.join(root, rel), past, past);
   assert.strictEqual(sweep(root), 0);
@@ -55,11 +55,11 @@ test('a secret in the id or file name moves the rule', (t) => {
   assert.match(read(root, '.claude/dolph/retired/rotate-the-database-password.md'), /id: rotate-the-database-password/);
 });
 
-test('only the plugin block of CLAUDE.md changes', (t) => {
-  const mine = '# Mine\nAPI_KEY=x123456\n';
-  const root = project(t, { 'CLAUDE.md': `${mine}<!-- dolph:start -->\n- use ${fake.github}\n<!-- dolph:end -->\n` });
-  assert.strictEqual(sweep(root), 1);
-  assert.strictEqual(read(root, 'CLAUDE.md'), `${mine}<!-- dolph:start -->\n- use [redacted]\n<!-- dolph:end -->\n`);
+test('CLAUDE.md is left byte-identical', (t) => {
+  const mine = `# Mine\nAPI_KEY=x123456\nuse ${fake.github}\n`;
+  const root = project(t, { 'CLAUDE.md': mine });
+  assert.strictEqual(sweep(root), 0);
+  assert.strictEqual(read(root, 'CLAUDE.md'), mine);
 });
 
 test('an unreadable .env changes nothing and throws', (t) => {

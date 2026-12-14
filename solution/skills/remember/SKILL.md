@@ -68,6 +68,8 @@ When a command failed and something else worked (the Stop hook lists such pairs)
 - `said_by: learned`.
 - When it is about a command, `match: bash:` on the failing one (`match: bash: \bnpm (test|run)\b`). It must not match what worked.
 - `forbid: bash:` on the same command, so repeating it gets blocked.
+- No `forbid` when what worked runs the failed command again (`node db.js up && pnpm test` after `pnpm test`): the command still works, so only remind.
+- A command that failed again and again with no fix: `match: bash:` only, no `forbid`.
 - If a rule already covers it, pass that `id` to update it. Never add a second rule.
 - Save nothing for a typo, a flaky network or a one-off slip.
 

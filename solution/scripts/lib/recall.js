@@ -101,4 +101,29 @@ function format(header, rules) {
   return lines.join('\n');
 }
 
-module.exports = { HELD, BLOCKED, globRegExp, inProject, forFile, forText, isWide, contextOf, sessionOf, unseen, add, reset, format };
+// SubagentStart does not get the task, so what the task matched waits here between the two hooks.
+function queue(root, session, launch) {
+  const all = state.read(root);
+  const queued = { ...all.queued };
+  const list = [...(queued[session] || []), launch].slice(-SESSIONS);
+  delete queued[session]; // re-adding keeps the newest entry last
+  queued[session] = list;
+  for (const key of Object.keys(queued).slice(0, -SESSIONS)) delete queued[key];
+  state.write(root, { ...all, queued });
+}
+
+// Removes and returns the oldest queued launch that fits, or nothing.
+function take(root, session, fits) {
+  const all = state.read(root);
+  const list = all.queued?.[session];
+  const index = Array.isArray(list) ? list.findIndex(fits) : -1;
+  if (index < 0) return;
+  const [launch] = list.splice(index, 1);
+  if (!list.length) delete all.queued[session];
+  state.write(root, all);
+  return launch;
+}
+
+module.exports = {
+  HELD, BLOCKED, globRegExp, inProject, forFile, forText, isWide, keyOf, contextOf, sessionOf, unseen, add, reset, queue, take, format,
+};

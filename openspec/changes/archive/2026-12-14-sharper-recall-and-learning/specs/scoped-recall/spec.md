@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Recall state is local and bounded
-Shown-rule tracking SHALL be kept in `.dolph/state.json` through the redacting write path, SHALL hold only session ids, agent ids, agent types and rule keys (never prompt, command or file text), and SHALL keep at most 20 sessions, their subagents' entries included, dropping the oldest. If the state cannot be written, the hook SHALL NOT deny the call.
+Shown-rule tracking SHALL be kept in `.dolph/state.json` through the redacting write path, SHALL hold only session ids, agent ids, agent types, tool call ids and rule keys (never prompt, command or file text), and SHALL keep at most 20 sessions, their subagents' entries included, dropping the oldest. If the state cannot be written, the hook SHALL NOT deny the call.
 
 #### Scenario: Old sessions dropped
 - **WHEN** rules are shown in a 21st session
@@ -21,6 +21,10 @@ When Claude starts a subagent with a task that matches a rule's `prompt:` patter
 #### Scenario: Delegated migration
 - **WHEN** rule `down-step` has `match: "prompt: migrat"` and Claude starts a subagent with the task `write the migration for orders`
 - **THEN** the subagent's context holds the rule's text
+
+#### Scenario: Launch that failed
+- **WHEN** an `Agent` call with a matching task fails or is reported as denied, and a later subagent of the same type starts with an unrelated task
+- **THEN** the later subagent gets no task rule
 
 #### Scenario: Unrelated task
 - **WHEN** Claude starts a subagent with the task `rename a button`

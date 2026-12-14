@@ -65,6 +65,29 @@ function userPrompt(input) {
   return context(parts.filter(Boolean).join('\n\n'));
 }
 
+// Every launch is queued while task rules exist, also with no match: else one would take its sibling's rules.
+function queueTask(input) {
+  const { session_id: session, tool_input: args, tool_use_id: id } = input;
+  if (!session) return;
+  const root = projectRoot(input);
+  const tasks = rules.list(root).filter((r) => r.match?.startsWith('prompt:'));
+  if (!tasks.length) return;
+  const keys = recall.forText(tasks, 'prompt', args?.prompt).map(recall.keyOf);
+  recall.queue(root, session, { type: args?.subagent_type || 'general-purpose', keys, id });
+}
+
+function subagentStart(input) {
+  const { session_id: session, agent_type: type } = input;
+  if (!session) return;
+  const root = projectRoot(input);
+  const launch = recall.take(root, session, (entry) => entry.type === type);
+  if (!launch?.keys.length) return;
+  const found = rules.list(root).filter((r) => launch.keys.includes(recall.keyOf(r)));
+  if (!found.length) return;
+  recall.add(root, recall.contextOf(input), found);
+  return context(recall.format('dolph-mem: project rules for this task:', found));
+}
+
 // Counts a break of each rule that was already shown. Returns the warnings, and the rules this turned into blocks.
 function countBreaks(root, broken) {
   const warnings = [];
@@ -112,6 +135,7 @@ function preToolUse(input) {
   const session = recall.contextOf(input);
   if (approves(tool, args)) return APPROVED;
   if (storesSecret(input)) return deny(SECRET_EDIT);
+  if (tool === 'Agent') return queueTask(input); // no decision: the launch stays as it is
   if (!Object.hasOwn(TARGET, tool)) return;
   const root = projectRoot(input);
   const all = rules.list(root);
@@ -142,6 +166,11 @@ function preToolUse(input) {
 
 function postToolUseFailure(input) {
   const { tool_name: tool, tool_input: args, error, is_interrupt: interrupted } = input;
+  if (tool === 'Agent') {
+    // No subagent started, so its rules must not reach a later one.
+    if (input.session_id) recall.take(projectRoot(input), input.session_id, (entry) => entry.id === input.tool_use_id);
+    return;
+  }
   if (tool !== 'Bash' || interrupted) return;
   failures.log(projectRoot(input), recall.contextOf(input), args?.command, error);
 }
@@ -150,7 +179,11 @@ function postToolUseFailure(input) {
 function postToolUse(input) {
   const { tool_name: tool, tool_input: args, tool_response: response } = input;
   if (tool !== 'Bash' || args?.run_in_background || response?.interrupted) return;
-  failures.succeed(projectRoot(input), recall.contextOf(input), args?.command);
+  const root = projectRoot(input);
+  const context = recall.contextOf(input);
+  const failed = failures.hidden(args?.command, response);
+  if (failed) failures.log(root, context, args.command, failed);
+  else failures.succeed(root, context, args?.command);
 }
 
 function stop(input) {
@@ -168,6 +201,7 @@ const handlers = {
   PreToolUse: preToolUse,
   PostToolUse: postToolUse,
   PostToolUseFailure: postToolUseFailure,
+  SubagentStart: subagentStart,
   Stop: stop,
 };
 

@@ -61,7 +61,7 @@ Everything stays inside your project.
 | `.claude/dolph/retired/<id>.md` | Retired rules, with when and why | committed | nothing |
 | `.dolph/state.json` | Failed commands and their fixes, break counts, kept proposals, rules already shown | ignored (`.dolph/.gitignore` holds `*`) | the plugin |
 
-It does not add anything to your `CLAUDE.md`. If the file already has a `<!-- dolph:start -->` block, the secret check keeps that block clean and leaves every other line alone.
+It never writes your `CLAUDE.md`.
 
 To remove all memory, delete `.claude/rules/dolph/`, `.claude/dolph/` and `.dolph/`. To bring back a retired rule, move its file back.
 
@@ -133,8 +133,9 @@ Beyond that:
 | `UserPromptSubmit` | Shows task rules that match; nudges Claude when a message sounds like a decision or a repeat offence. |
 | `PreToolUse` | Shows folder and command rules; denies blocked actions. The first time a rule applies to a change or a command, the call is held once so Claude reads the rule first. |
 | `PostToolUseFailure` | Logs a failed Bash command. |
-| `PostToolUse` | Pairs a later success with that failure. |
-| `Stop` | Masks secrets in stored files; asks once for a lesson from a new failure and fix. |
+| `PostToolUse` | Pairs a later success with that failure; logs a failure hidden by `\| tail`, `\| head` or `\| tee`. |
+| `SubagentStart` | Gives a subagent the task rules that its task matches. |
+| `Stop` | Masks secrets in stored files; asks once for a lesson from a new failure and fix, or for a command that failed 3 times. |
 
 Each hook is `node scripts/hook.js <event>` with a 10 second timeout. A hook that hits an error stays silent and lets the session go on.
 
@@ -147,15 +148,15 @@ node --test solution/tests/*.test.js
 ## Limits
 
 - Rule text is at most 400 characters. Past 20 project-wide rules or 4,000 characters of them, it suggests tidying.
-- The failure log keeps the last 50 commands. Only `Bash` failures are learned from, and only when the command exits non-zero: `pnpm test | tail` hides the failure.
+- The failure log keeps the last 50 commands. Only `Bash` failures are learned from. Behind `| tail`, `| head` or `| tee` a failure is seen only if the output holds `ELIFECYCLE`, `npm error`, `npm ERR!`, `command not found` or a Python traceback; other pipes hide it.
 - Matching is by glob and regex. A blocked command can be reached another way, for example from inside a script.
 - Secret masking knows `.env` values and known shapes. A secret of an unknown shape that is in no `.env` file is not recognized, nor is an encoded one.
-- Task (`match: prompt:`) rules are not shown to subagents.
+- A subagent gets task (`match: prompt:`) rules through two hooks that share no id: two subagents of one type started together can swap rules.
 - "Same topic" means a shared word; Claude judges from there. It never changes your own lines in `CLAUDE.md`.
 
 ## Beyond the six jobs
 
-- A lesson from a failure carries its own block, so a command that keeps failing becomes an instruction and then a check.
+- A lesson from a failure carries its own block when something else replaced the command, so it becomes an instruction and then a check. A command that still works after a missing step only gets a reminder.
 - Telling Claude "you did that again" counts as a break, not only what the hooks see.
 - Stored files are re-checked for secrets, and direct edits of memory files are guarded.
 - `/dolph-mem:tidy` reviews the whole rule set.
