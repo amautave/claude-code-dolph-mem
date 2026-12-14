@@ -1,11 +1,12 @@
 {
   "name": "dolph-mem",
+  "description": "Marketplace for the dolph-mem project memory plugin.",
   "owner": { "name": "Andres Tabares" },
   "plugins": [
     {
       "name": "dolph-mem",
       "source": "./solution",
-      "description": "My entry for the Dolph mem challenge."
+      "description": "Project memory for Claude Code: remembers decisions and why, scopes and retires rules, learns from failures, blocks repeat breaks. Never stores secrets."
     }
   ]
 }

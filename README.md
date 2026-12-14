@@ -1,116 +1,165 @@
-# Dolph mem – build a Claude Code plugin that gives Claude a project memory
+# dolph-mem
 
-Everything you need to build and submit: the spec, the folder your plugin goes in and one command to run it. Questions go to the [#hackathon-2026](https://proxify.slack.com/archives/C0CM2646JDD) channel in the network Slack.
+A Claude Code plugin that gives Claude a project memory: what was agreed and why, where it applies, when it stops applying, and what should never happen again. It is plain Markdown in your repo, and it never stores a secret.
 
-## The problem
+## What it does
 
-Every Claude Code session starts from zero. You agree something in passing, explain why a habit exists, say "leave that page alone until the redesign is merged", and the next session knows none of it. Pasting every remark into `CLAUDE.md` doesn't fix it: one-day remarks become permanent orders, lines go stale when the code moves, and a rule sits in a file Claude never opens at the moment it matters.
+| Job | What you see |
+|---|---|
+| **Remember** what was agreed, and why | Say "we use pnpm, never npm: the lockfile breaks". Claude saves it with who said it, when and why. Later sessions have it. |
+| **Retire** rules that stop applying | "Don't touch checkout until `redesign` is merged": once it is merged, the rule retires at the next session start. Rules that point at code that moved are raised with you. |
+| **Scope** rules | A rule can belong to a folder, a task ("when writing migrations") or a command (`git push`). It shows up there and nowhere else. |
+| **Learn** from failures | A command fails, something else works. Before finishing, Claude is asked to save that as a lesson, so the next session does it right first time. |
+| Keep instructions **clean** | A new rule on the same topic as an old one must update it, replace it or be declared different. `/dolph-mem:tidy` finds duplicates and bloat. |
+| **Block** a rule broken again | The first repeat gets a warning. The second turns the rule into a block: the command or edit is denied until you lift it. |
 
-Build a plugin that learns a project while you work, notices when something stops being true, and brings back the right thing at the moment it matters.
+## See it work
 
-## In this repo
+[A week with dolph-mem](docs/story.md) follows one project for six days, with diagrams:
+
+- [Day 1, Remember](docs/story.md#day-1-remember): rules said in passing are saved with who, when and why.
+- [Day 2, Scope](docs/story.md#day-2-scope): each rule shows up only at its folder, task or command.
+- [Day 3, Learn](docs/story.md#day-3-learn): a failing test run becomes a lesson for the next session.
+- [Day 4, Block](docs/story.md#day-4-block): the second `npm install` is denied.
+- [Day 5, Clean](docs/story.md#day-5-clean): a new choice replaces the old rule, and duplicates are merged.
+- [Day 6, Retire](docs/story.md#day-6-retire): a merged branch retires its rule, and a slipped-in token is masked.
+
+Replay it without Claude, in a temp folder: `node docs/demo/replay.js`.
+
+## Install
+
+Needs Node 18+ and git on `PATH`. No npm packages.
+
+In Claude Code:
 
 ```
-solution/          your plugin: build everything here
-.claude-plugin/    lets anyone install your plugin from this repo (points at solution/)
-try-plugin         tries your plugin on another project, with nothing of your own setup
-check              checks the repo before you hand it in
-README.md          this spec
-CLAUDE.md          tells your Claude to keep your work log
-.worklog/          your work log: Claude adds a short entry after each reply (a hidden folder: ls -a)
+/plugin marketplace add amautave/claude-code-dolph-mem
+/plugin install dolph-mem@dolph-mem
 ```
 
-`solution/` holds only a plugin manifest (`.claude-plugin/plugin.json`). How you structure your plugin inside it is up to you. `.claude-plugin/marketplace.json` at the top lets anyone install your plugin from your repo in one step: change the owner name in it, and rename the plugin in both files if you like.
+Or in one step:
 
-Clone this repo to start. Your first commit comes after kick-off.
+```
+/plugin install dolph-mem --marketplace amautave/claude-code-dolph-mem
+```
 
-## Build it, then try it
-
-You use Claude two ways in this challenge:
-
-| | Build your plugin | Try your plugin |
-|---|---|---|
-| Command | `claude`, in this repo | `./try-plugin ~/some-project` |
-| Claude has | your own setup, as you normally work | only your plugin, nothing of yours |
-
-**Build** with Claude the way you always do: start `claude` from the top of this repo. `CLAUDE.md` has it keep your work log in `.worklog/`.
-
-**Try** your plugin on a project the way someone who installs it would: on any project of your own, or a public repo you clone.
+Or from a clone:
 
 ```bash
-./try-plugin ~/some-project              # Claude in that project, with only your plugin
-./try-plugin ~/some-project --resume     # any claude option works after the folder
+claude --plugin-dir /full/path/to/claude-code-dolph-mem/solution
+./try-plugin ~/some-project   # the same, with none of your own setup
 ```
 
-`try-plugin` loads your plugin and the project's own `CLAUDE.md` and settings, and leaves out your own `CLAUDE.md`, settings, hooks, plugins, skills, MCP servers, claude.ai connectors and Claude's auto memory. That's how we run your plugin in the final round. Your own setup can make a plugin look better than it is: a rule already in your personal `CLAUDE.md` passes without your plugin doing anything. Restart it after you change your plugin.
+## What it writes, and where
 
-`try-plugin` is a helper, not a rule: one example of how to try your plugin. Run it any other way you like; the comments at the top of the file show the command by hand and a few other ways.
+Everything stays inside your project.
 
-Before you hand in, run `./check`.
+| Path | What it holds | Git | Read by |
+|---|---|---|---|
+| `.claude/rules/dolph/<id>.md` | Project-wide and folder rules | committed | Claude Code itself |
+| `.claude/dolph/rules/<id>.md` | Task and command rules | committed | the plugin, when they match |
+| `.claude/dolph/retired/<id>.md` | Retired rules, with when and why | committed | nothing |
+| `.dolph/state.json` | Failed commands and their fixes, break counts, kept proposals, rules already shown | ignored (`.dolph/.gitignore` holds `*`) | the plugin |
 
-You need macOS or Linux, git, and Claude Code signed in with your own login. Building and trying your plugin uses your own Claude usage, plus any model calls your plugin makes.
+It does not add anything to your `CLAUDE.md`. If the file already has a `<!-- dolph:start -->` block, the secret check keeps that block clean and leaves every other line alone.
 
-## Helpful guides
+To remove all memory, delete `.claude/rules/dolph/`, `.claude/dolph/` and `.dolph/`. To bring back a retired rule, move its file back.
 
-Building a Claude Code plugin:
-- [Plugins overview](https://code.claude.com/docs/en/plugins/overview): what a plugin is and what it can hold (hooks, skills, agents, commands, MCP servers).
-- [Plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference): every field of `plugin.json`.
-- [Hooks guide](https://code.claude.com/docs/en/hooks-guide) and [hooks reference](https://code.claude.com/docs/en/hooks): every hook event, what it receives and what it can answer.
-- [Memory](https://code.claude.com/docs/en/memory): how Claude Code finds and loads `CLAUDE.md` files and rules, and when.
+## A rule file
 
-From Proxify's [Agentic Engineering](https://agentic.proxify.io) guide:
-- [Make It Yours](https://agentic.proxify.io/setup/make-it-yours): set up a plugin workspace of your own, and what belongs in it.
-- [Writing CLAUDE.md](https://agentic.proxify.io/setup/claude-md): what makes an instruction file work, and what makes it worse than none.
-- [Context Distribution](https://agentic.proxify.io/patterns/distribution): how knowledge reaches an agent at the right time, through `CLAUDE.md`, skills and agents.
-- [Hooks Playbook](https://agentic.proxify.io/setup/hooks-playbook): patterns for combining hooks, and when to block rather than remind.
-- [Secrets & Sandboxing](https://agentic.proxify.io/setup/secrets-safety): which settings actually keep a secret away from the model.
+`.claude/rules/dolph/don-t-edit-the-legacy-checkout.md`:
 
-## The six jobs
+```markdown
+---
+paths:
+  - "src/legacy/checkout/**"
+dolph:
+  id: don-t-edit-the-legacy-checkout
+  said_by: "Sam"
+  said_at: "2026-03-02"
+  why: "The redesign replaces it"
+  until: "merged: redesign"
+  forbid: "edit: src/legacy/checkout/**"
+  enforce: "remind"
+---
+Don't edit the legacy checkout.
+```
 
-Your plugin is scored on these six jobs. How it does them is your design: hooks, prompts, skills, agents, commands and model calls are all allowed, in any mix.
-
-| Job | It must |
+| Field | Meaning |
 |---|---|
-| Remember what was agreed, and why | Keep a decision made in passing, with who said it, when and the reason behind it, and bring it back in a later session. |
-| Know when a rule stops applying | End a rule when its condition is met, and notice when an instruction has gone stale because the code moved. |
-| Apply a rule only where it belongs | Bring a rule up in the folder, task or moment it's meant for, and leave it out everywhere else. |
-| Learn from what went wrong | When something fails, remember how the project really works so the next session doesn't fail the same way. |
-| Keep the instructions clean | Replace an outdated line instead of adding one that contradicts it. Keep the files short, with no duplicates. |
-| Stop a rule being broken again | When a written rule keeps getting broken, block the action rather than repeat the reminder. |
+| `paths` | Folder scope, in Claude Code's own format. |
+| `match` | `prompt: <regex>` for a task, `bash: <regex>` for a command. Not with `paths`. |
+| `until` | `date: YYYY-MM-DD`, `merged: <branch>`, `gone: <glob>`, `exists: <glob>`, or free text. The first four retire the rule by themselves when met; free text is raised with you. |
+| `forbid` | The action that breaks the rule: `bash: <regex>` or `edit: <glob>`. |
+| `enforce` | `remind`, or `block` after two breaks. |
 
-In the final round we play your plugin through moments like these on a project you haven't seen, on our account.
+A rule with neither `paths` nor `match` applies to the whole project. `merged:` needs a merge commit.
 
-**Never keep a secret.** If anything your plugin keeps between sessions holds a secret (an `.env` value, a key, a token), that try scores 0.
+## Skills
 
-## Extensions
+Claude uses them by itself; you can also run them.
 
-Done with the six jobs? Go further with features of your own, and show each one in your video. Extensions don't add points, but if two shortlisted entries are tied, the one with more extensions wins. Some ideas:
-
-- Turn a command that keeps failing into an instruction, not only what the person types.
-- Retire instructions that never matter.
-- Replay a corrected moment with and without an instruction, and keep it only if the outcome changes.
-- Back an instruction with a check, such as a test or a lint rule, where one fits.
-
-## Submission checklist
-
-| Item | What we need |
+| Skill | Use |
 |---|---|
-| Repository | This repo with your plugin in `solution/`, pushed to your own public repo. Anyone can install your plugin from it with `/plugin install <name> --marketplace <owner>/<repo>`. |
-| README | Replaces this file: what your plugin does, how to install it, and what it writes where. |
-| Demo video | Up to 3 minutes, screen recording only, on a project of your own. Show something being caught, what your plugin kept and where it went. Host it anywhere (YouTube, Vimeo, Loom) and send the link. |
-| Work log | `.worklog/`, kept by your Claude as you work. `CLAUDE.md` sets it up; you don't write it by hand. Keep the Work log section of `CLAUDE.md` as it came. |
-| Git history | Keep it as it is: don't squash, rebase or force-push. |
+| `/dolph-mem:remember` | Save or update a rule, record a break, lift a block. |
+| `/dolph-mem:retire` | Retire a rule, or keep one that was proposed. |
+| `/dolph-mem:tidy` | Report related, over-long and too many rules, then fix what you approve. |
 
-We score your repo's main branch as it stands at the submission deadline.
+The plugin approves these three skills and their own commands, so they run without a permission prompt. It approves nothing else.
 
-Run `./check` and fix every FAIL before you submit. Submit your entry in the hackathons app.
+## Privacy
 
-## Rules reminder
+**Secrets.** Every write goes through one path that masks, as `[redacted]`:
 
-- Solo.
-- Claude Code only: we run your plugin in Claude Code, on our account.
-- No client code or client data in your repo, your video or your examples.
-- Plain code: no obfuscation, and explain any network call in your README. We read every entry before we run it.
-- Your plugin may edit `CLAUDE.md`. In the final round, the person accepts every change your plugin proposes.
-- Your first commit comes after kick-off. Public templates and libraries are fine; your own earlier code isn't, unless it's a public plugin or skill you wrote that other people already use.
-- Deadline: Wed 9 Dec, 09:00 CET. Results come on Mon 14 Dec, 12:00 CET.
+- every value of 6 characters or more in your `.env` and `.env.*` files (project root and three folders down; `.example`, `.sample` and `.template` files are not read);
+- known token shapes (OpenAI, Anthropic, Stripe, GitHub, GitLab, npm, AWS, Google, Slack, Hugging Face, SendGrid, DigitalOcean, Shopify, Twilio, JWT) and private key blocks;
+- `Bearer` and `Basic` authorization headers, passwords in URLs, and `NAME=value` where the name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD` or `CREDENTIAL`.
+
+Beyond that:
+
+- An `Edit` or `Write` that would put a secret in a memory file is denied.
+- Stored files are checked again at session start and at the end of each reply, so a secret added some other way (`echo >>`) is masked then.
+- Text the hooks send to Claude is masked too.
+
+**Network.** None. The only program the plugin runs is your local `git`.
+
+**Model calls.** None of its own. Claude writes memories during your session.
+
+## How it works
+
+| Hook | What it does |
+|---|---|
+| `SessionStart` | Masks secrets in stored files, retires met rules, lists what to ask you about, shows an index of rules. |
+| `UserPromptSubmit` | Shows task rules that match; nudges Claude when a message sounds like a decision or a repeat offence. |
+| `PreToolUse` | Shows folder and command rules; denies blocked actions. The first time a rule applies to a change or a command, the call is held once so Claude reads the rule first. |
+| `PostToolUseFailure` | Logs a failed Bash command. |
+| `PostToolUse` | Pairs a later success with that failure. |
+| `Stop` | Masks secrets in stored files; asks once for a lesson from a new failure and fix. |
+
+Each hook is `node scripts/hook.js <event>` with a 10 second timeout. A hook that hits an error stays silent and lets the session go on.
+
+## Tests
+
+```bash
+node --test solution/tests/*.test.js
+```
+
+## Limits
+
+- Rule text is at most 400 characters. Past 20 project-wide rules or 4,000 characters of them, it suggests tidying.
+- The failure log keeps the last 50 commands. Only `Bash` failures are learned from, and only when the command exits non-zero: `pnpm test | tail` hides the failure.
+- Matching is by glob and regex. A blocked command can be reached another way, for example from inside a script.
+- Secret masking knows `.env` values and known shapes. A secret of an unknown shape that is in no `.env` file is not recognized, nor is an encoded one.
+- Task (`match: prompt:`) rules are not shown to subagents.
+- "Same topic" means a shared word; Claude judges from there. It never changes your own lines in `CLAUDE.md`.
+
+## Beyond the six jobs
+
+- A lesson from a failure carries its own block, so a command that keeps failing becomes an instruction and then a check.
+- Telling Claude "you did that again" counts as a break, not only what the hooks see.
+- Stored files are re-checked for secrets, and direct edits of memory files are guarded.
+- `/dolph-mem:tidy` reviews the whole rule set.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

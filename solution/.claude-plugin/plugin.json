@@ -1,5 +1,10 @@
 {
   "name": "dolph-mem",
-  "version": "0.1.0",
-  "description": "Project memory for Claude Code: keeps decisions and rules in the project, never secrets."
+  "version": "1.0.0",
+  "description": "Project memory for Claude Code: keeps decisions and rules in the project, never secrets.",
+  "author": { "name": "Andres Tabares" },
+  "repository": "https://github.com/amautave/claude-code-dolph-mem",
+  "homepage": "https://github.com/amautave/claude-code-dolph-mem",
+  "license": "MIT",
+  "keywords": ["memory", "rules", "hooks", "claude-md"]
 }
