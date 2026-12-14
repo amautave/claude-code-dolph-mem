@@ -18,14 +18,30 @@ const NUDGE =
   'dolph-mem: this message may state a lasting decision or rule. If it does, save it with the ' +
   'dolph-mem:remember skill, with why it was decided. If it is a one-off request, ignore this.';
 
+const BREAK = [
+  /\byou\b.*\bagain\b/,
+  /\bi (told|asked) you\b/,
+  /\byou forgot\b/,
+  /\bdidn['’]?t i (say|tell)\b/,
+  /\bstill (using|doing|editing|running)\b/,
+];
+
+const BREAK_NUDGE =
+  'dolph-mem: this message may report that Claude broke an instruction again. If it is about a saved rule, or an ' +
+  'instruction that should be one, record a break with the dolph-mem:remember skill ("When the user says a rule ' +
+  'was broken"). Otherwise ignore this.';
+
 const LIMIT = 20;
 const CUT = 80;
 
-function looksLikeDecision(prompt) {
+const looksLike = (patterns) => (prompt) => {
   if (typeof prompt !== 'string' || prompt.trimStart().startsWith('/')) return false;
   const lower = prompt.toLowerCase();
-  return DECISION.some((pattern) => pattern.test(lower));
-}
+  return patterns.some((pattern) => pattern.test(lower));
+};
+
+const looksLikeDecision = looksLike(DECISION);
+const looksLikeBreak = looksLike(BREAK);
 
 const short = (text) => {
   const line = text.replace(/\s+/g, ' ');
@@ -52,8 +68,13 @@ function indexText(rules) {
     for (const r of matched.slice(0, room)) lines.push(`- ${r.id} [${r.match}]: ${short(r.text)}`);
     if (matched.length > room) lines.push(`…and ${matched.length - room} more in .claude/dolph/rules/`);
   }
+  const blocked = rules.filter((r) => r.enforce === 'block' && r.forbid);
+  if (blocked.length) {
+    lines.push('Blocked (repeatedly broken, every matching action is denied; the user can lift one through the dolph-mem:remember skill):');
+    for (const r of blocked) lines.push(`- ${r.id} [${r.forbid}]`);
+  }
   lines.push('Save new lasting decisions with the dolph-mem:remember skill.');
   return lines.join('\n');
 }
 
-module.exports = { looksLikeDecision, indexText, NUDGE };
+module.exports = { looksLikeDecision, looksLikeBreak, indexText, NUDGE, BREAK_NUDGE };

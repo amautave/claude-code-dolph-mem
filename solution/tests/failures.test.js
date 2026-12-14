@@ -121,3 +121,8 @@ test('a refused save and the tidy command are not failures', (t) => {
   log(root, `node "${path.join(__dirname, '..', 'scripts', 'tidy.js')}"`);
   assert.ok(!exists(root, '.dolph/state.json'));
 });
+
+test('a blocked or held call is not a failure', () => {
+  for (const error of ['dolph-mem: blocked. x', 'dolph-mem: held once. x']) assert.ok(failures.skip('npm test', error), error);
+  assert.ok(!failures.skip('npm test', 'Exit code 1'));
+});

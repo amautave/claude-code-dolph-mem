@@ -234,3 +234,63 @@ test('SessionStart nudges over 20 project-wide rules and changes nothing', (t) =
   assert.match(out, /21 project-wide rules, .*limits 20 and 4000.*\/dolph-mem:tidy/);
   assert.deepStrictEqual(names(), before);
 });
+
+const bash = (cwd, command, session_id = 's1', agent_id) =>
+  fire('PreToolUse', { cwd, session_id, agent_id, tool_name: 'Bash', tool_input: { command } });
+const enforced = (t, extra) => {
+  const cwd = project(t);
+  rules.save(cwd, { text: 'Use pnpm.', why: 'lockfile', forbid: 'bash: \\bnpm test\\b', ...extra });
+  return cwd;
+};
+const times = (cwd) => JSON.parse(read(cwd, '.dolph/state.json')).breaks?.['use-pnpm']?.count || 0;
+
+test('held once, then warned, then blocked in every session', (t) => {
+  const cwd = enforced(t, { paths: ['web/**'] });
+  const held = bash(cwd, 'npm test');
+  assert.match(held.permissionDecisionReason, /held once[\s\S]*Use pnpm/);
+  assert.strictEqual(times(cwd), 0);
+  const warned = bash(cwd, 'npm test');
+  assert.strictEqual(warned.permissionDecision, undefined);
+  assert.match(warned.additionalContext, /break 1 of 2/);
+  const denied = bash(cwd, 'cd web && npm test --secretflag');
+  assert.strictEqual(denied.permissionDecision, 'deny');
+  assert.match(denied.permissionDecisionReason, /blocked[\s\S]*Use pnpm\. \(why: lockfile\)/);
+  assert.doesNotMatch(denied.permissionDecisionReason, /secretflag/);
+  assert.strictEqual(rules.list(cwd)[0].enforce, 'block');
+  for (const session of ['s2', 's2', undefined]) assert.strictEqual(bash(cwd, 'npm test', session ?? null).permissionDecision, 'deny');
+  assert.deepStrictEqual(bash(cwd, 'pnpm test'), {});
+});
+
+test('a project-wide rule counts at once after SessionStart, in subagents too', (t) => {
+  for (const agent of [undefined, 'a1']) {
+    const cwd = enforced(t);
+    fire('SessionStart', { cwd, session_id: 's1', source: 'startup' });
+    assert.match(bash(cwd, 'npm test', 's1', agent).additionalContext, /break 1 of 2/);
+    assert.strictEqual(times(cwd), 1);
+  }
+});
+
+test('no session id counts nothing and never denies a reminder', (t) => {
+  const cwd = enforced(t);
+  const out = bash(cwd, 'npm test', null);
+  assert.strictEqual(out.permissionDecision, undefined);
+  assert.match(out.additionalContext, /Use pnpm/);
+  assert.ok(!exists(cwd, '.dolph/state.json'));
+});
+
+test('a break that cannot be stored does not deny', (t) => {
+  const cwd = enforced(t);
+  fire('SessionStart', { cwd, session_id: 's1', source: 'startup' });
+  fs.chmodSync(path.join(cwd, '.dolph'), 0o500);
+  const out = bash(cwd, 'npm test');
+  fs.chmodSync(path.join(cwd, '.dolph'), 0o700);
+  assert.strictEqual(out.permissionDecision, undefined);
+});
+
+test('a forbidden edit is held, and a reported break gets a nudge', (t) => {
+  const cwd = project(t);
+  rules.save(cwd, { text: 'Do not edit src/gen.', forbid: 'edit: src/gen/**' });
+  assert.strictEqual(tool(cwd, 'Edit', file(cwd, 'src/gen/api.ts')).permissionDecision, 'deny');
+  assert.deepStrictEqual(tool(cwd, 'Read', file(cwd, 'src/gen/api.ts')), {});
+  assert.match(context('UserPromptSubmit', { cwd, prompt: 'you edited src/gen again, I told you not to' }), /record a break/);
+});

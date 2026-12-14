@@ -1,6 +1,6 @@
 ---
 name: remember
-description: Save a lasting project decision, convention or rule to project memory, with who said it, when and why. Use when the user says "remember this", "from now on", "always", "never", "we decided", or states a convention that should hold in later sessions. Not for one-off requests.
+description: Save a lasting project decision, convention or rule to project memory, with who said it, when and why. Use when the user says "remember this", "from now on", "always", "never", "we decided", or states a convention that should hold in later sessions, says a saved rule was broken again, or asks to lift a block or allow a blocked action again. Not for one-off requests.
 ---
 
 # Remember a decision
@@ -25,8 +25,13 @@ Save it now, in this session.
    - `gone: <glob>`: no project file matches any more.
    - `exists: <glob>`: a project file matches.
    - Otherwise free text (`the client signs off`): you will be asked to check it with the user.
-7. Never put a secret value in the rule. Describe it ("the Stripe key in .env").
-8. Run the command below, then tell the user in one line what was saved and where.
+7. `forbid`: when the rule names an action that breaks it ("never run `npm test`", "don't edit `src/gen` by hand"), set it. Two breaks and the plugin blocks that action.
+   - `forbid: bash: <regex>`, tested on the command. Use `\b`, and check it does not match what works (`\bnpm (test|run test)\b` leaves `pnpm test` alone).
+   - `forbid: edit: <glob>`, tested on the file being edited or written.
+   - `forbid` says what breaks the rule; `match` and `paths` say when to remind. "Run tests before `git push`" has a `match` and no `forbid`.
+   - `enforce: block` only when the user asks for a hard block. When updating a blocked rule, keep `forbid` and `enforce: block`.
+8. Never put a secret value in the rule. Describe it ("the Stripe key in .env").
+9. Run the command below, then tell the user in one line what was saved and where.
 
 The script is `scripts/remember.js` in this plugin: two folders up from this skill's base directory. Replace `<base directory>` with the path shown as "Base directory for this skill":
 
@@ -42,7 +47,7 @@ Instead of `paths`, a task rule has a line like `match: prompt: migration|schema
 
 - Run exactly this shape, with nothing before or after it. It then needs no permission.
 - One `field: value` per line, each value on one line. Not JSON.
-- `text` and `why` are required. Optional: `said_by`, `said_at` (YYYY-MM-DD), `paths` (repeat the line for each glob), `match` (`prompt: <regex>` or `bash: <regex>`), `until` (step 6), `id`, `replaces` and `distinct`.
+- `text` and `why` are required. Optional: `said_by`, `said_at` (YYYY-MM-DD), `paths` (repeat the line for each glob), `match` (`prompt: <regex>` or `bash: <regex>`), `forbid` and `enforce` (step 7), `until` (step 6), `id`, `replaces` and `distinct`.
 - `text` is at most 400 characters.
 - Never write the input to a file first, and never write the rule file yourself: both skip secret redaction. If the command is rejected, reword the values and run it again, or tell the user.
 
@@ -62,5 +67,23 @@ When a command failed and something else worked (the Stop hook lists such pairs)
 - `why`: the command that failed, its error and what worked.
 - `said_by: learned`.
 - When it is about a command, `match: bash:` on the failing one (`match: bash: \bnpm (test|run)\b`). It must not match what worked.
+- `forbid: bash:` on the same command, so repeating it gets blocked.
 - If a rule already covers it, pass that `id` to update it. Never add a second rule.
 - Save nothing for a typo, a flaky network or a one-off slip.
+
+## When the user says a rule was broken
+
+"You ran npm again", "I told you not to edit that".
+
+1. No saved rule covers it (for example, it is only a line in CLAUDE.md): save it first with a `forbid`.
+2. Record one break with `scripts/break.js`, in exactly this shape (no permission needed), then tell the user the result:
+
+```bash
+node "<base directory>/../../scripts/break.js" <<'DOLPH'
+id: use-pnpm-not-npm
+DOLPH
+```
+
+3. If it says the rule has no `forbid`, ask the user what action breaks it, and save the rule by `id` with that `forbid`.
+
+Only the user lifts a block. When they ask to, save the rule by `id` with every field again and `enforce: remind`. That also resets its break count.

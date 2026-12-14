@@ -11,6 +11,7 @@ const full = {
   said_at: '2026-12-13',
   why: 'Redesign: "checkout" is on branch redesign-checkout # soon',
   until: 'branch redesign-checkout merged',
+  forbid: 'bash: \\bgit push\\b',
   enforce: 'block',
 };
 
@@ -126,4 +127,25 @@ test('rule text is capped at 400 characters', (t) => {
   assert.deepStrictEqual(rules.list(root), []);
   rules.save(root, { text: 'x'.repeat(400) });
   assert.strictEqual(rules.list(root).length, 1);
+});
+
+test('forbid round trips, does not pick the folder, and is redacted', (t) => {
+  const root = project(t);
+  const full = { text: 'Use pnpm.', why: 'lock', said_by: 'Ana', said_at: '2026-12-01', until: 'later', forbid: 'bash: \\bnpm test\\b', enforce: 'block' };
+  const wide = rules.save(root, { ...full, paths: ['web/**'] });
+  assert.deepStrictEqual(rules.list(root), [{ ...full, paths: ['web/**'], id: wide, dir: '.claude/rules/dolph' }]);
+  const moment = rules.save(root, { text: 'Ask first.', match: 'bash: deploy', forbid: 'edit: src/gen/**' });
+  assert.ok(exists(root, `.claude/dolph/rules/${moment}.md`));
+  const id = rules.save(root, { text: 'No tokens.', forbid: `bash: curl ${fake.github}` });
+  const stored = read(root, `.claude/rules/dolph/${id}.md`);
+  assert.ok(stored.includes('[redacted]') && !stored.includes(fake.github));
+});
+
+test('a bad forbid, or block without one, saves nothing', (t) => {
+  const root = project(t);
+  for (const forbid of ['bash: npm (test', 'prompt: npm', 'edit: ', '']) {
+    assert.throws(() => rules.save(root, { text: 'x', forbid }), /forbid is "bash: <regex>" or "edit: <glob>"/, forbid);
+  }
+  assert.throws(() => rules.save(root, { text: 'x', enforce: 'block' }), /block needs a forbid/);
+  assert.deepStrictEqual(rules.list(root), []);
 });

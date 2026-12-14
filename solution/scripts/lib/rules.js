@@ -9,7 +9,7 @@ const { safeWrite, safeRemove } = require('./write');
 const DIRS = { native: '.claude/rules/dolph', plugin: '.claude/dolph/rules' };
 // Retired rules. Nothing loads or lists this folder.
 const RETIRED = '.claude/dolph/retired';
-const FIELDS = ['said_by', 'said_at', 'why', 'until', 'match', 'enforce', 'retired_at', 'retired_why'];
+const FIELDS = ['said_by', 'said_at', 'why', 'until', 'match', 'forbid', 'enforce', 'retired_at', 'retired_why'];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_TEXT = 400;
 
@@ -27,6 +27,14 @@ function matcher(match) {
   } catch {
     return null;
   }
+}
+
+// `bash: <regex>` or `edit: <glob>`: the action that breaks the rule. Null for anything we can't check.
+function forbidOf(forbid) {
+  const edit = /^edit:\s*(\S.*)$/.exec(forbid || '');
+  if (edit) return { kind: 'edit', glob: edit[1] };
+  const found = matcher(forbid);
+  return found && found.kind === 'bash' ? found : null;
 }
 
 // The checkable kinds of `until`. Null for free text, which Claude judges.
@@ -94,6 +102,8 @@ function save(root, rule) {
   for (const key of FIELDS) if (rule[key] !== undefined) out[key] = clean(rule[key]);
   out.enforce = out.enforce || 'remind';
   if (!['remind', 'block'].includes(out.enforce)) throw new Error('dolph: enforce is remind or block');
+  if (out.forbid !== undefined && !forbidOf(out.forbid)) throw new Error('dolph: forbid is "bash: <regex>" or "edit: <glob>"');
+  if (out.enforce === 'block' && out.forbid === undefined) throw new Error('dolph: enforce block needs a forbid');
   const until = untilOf(out.until);
   if (until && !usable(until)) {
     throw new Error('dolph: until is "date: YYYY-MM-DD", "merged: <branch>", "gone: <glob>", "exists: <glob>" or free text');
@@ -141,4 +151,4 @@ function remove(root, id) {
   for (const dir of Object.values(DIRS)) safeRemove(root, fileFor(dir, id));
 }
 
-module.exports = { save, list, remove, parse, serialize, matcher, untilOf, usable, fileFor, DIRS, RETIRED, MAX_TEXT };
+module.exports = { save, list, remove, parse, serialize, matcher, forbidOf, untilOf, usable, fileFor, DIRS, RETIRED, MAX_TEXT };

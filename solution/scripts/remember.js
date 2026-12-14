@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const rules = require('./lib/rules');
 const retirement = require('./lib/retire');
+const enforcement = require('./lib/enforce');
 const hygiene = require('./lib/hygiene');
 const { projectRoot } = require('./lib/project');
 const { git } = require('./lib/git');
@@ -38,9 +39,9 @@ function refusal(found) {
 }
 
 function run() {
-  const keys = ['text', 'why', 'said_by', 'said_at', 'until', 'id', 'paths', 'match', 'replaces', 'distinct'];
+  const keys = ['text', 'why', 'said_by', 'said_at', 'until', 'id', 'paths', 'match', 'forbid', 'enforce', 'replaces', 'distinct'];
   const fields = parseFields(fs.readFileSync(0, 'utf8'), keys, ['paths', 'replaces']);
-  const { text, why, paths, match, until, id, said_by, said_at, distinct } = fields;
+  const { text, why, paths, match, forbid, enforce, until, id, said_by, said_at, distinct } = fields;
   const replaces = [...new Set(fields.replaces)];
   if (!filled(text)) throw new Error('text is required');
   if (!filled(why)) throw new Error('why is required');
@@ -67,10 +68,14 @@ function run() {
     why,
     paths,
     match,
+    forbid,
+    // An update that says nothing about enforce must not lift a block.
+    enforce: filled(enforce) ? enforce : all.find((r) => r.id === id)?.enforce,
     until,
     said_by: filled(said_by) ? said_by : gitName(root) || 'user',
     said_at: filled(said_at) ? said_at : new Date().toISOString().slice(0, 10),
   });
+  if (enforce === 'remind') enforcement.reset(root, saved); // the user lifted the block: start counting again
   for (const old of replaces) {
     try {
       retirement.retire(root, old, `replaced by ${saved}`);

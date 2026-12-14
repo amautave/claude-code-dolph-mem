@@ -8,6 +8,8 @@ const { matcher } = require('./rules');
 const CAP = 5;
 // Opens the deny reason of a held call, so the failure log can tell a hold from a failure.
 const HELD = 'dolph-mem: held once';
+// Same for the deny of a blocked action.
+const BLOCKED = 'dolph-mem: blocked';
 const SESSIONS = 20;
 
 // `**`, `*`, `?` and `{a,b}`; everything else is literal.
@@ -23,10 +25,16 @@ const globSource = (glob) =>
 
 const globRegExp = (glob) => new RegExp(`^${globSource(glob)}$`);
 
-function forFile(rules, root, file) {
-  if (typeof file !== 'string') return [];
+// The path from the project root with `/`, or null for a file outside it.
+function inProject(root, file) {
+  if (typeof file !== 'string') return null;
   const rel = path.relative(root, path.resolve(root, file)).split(path.sep).join('/');
-  if (rel === '..' || rel.startsWith('../') || path.isAbsolute(rel)) return [];
+  return rel === '..' || rel.startsWith('../') || path.isAbsolute(rel) ? null : rel;
+}
+
+function forFile(rules, root, file) {
+  const rel = inProject(root, file);
+  if (rel === null) return [];
   return rules.filter((r) => r.paths && r.paths.some((glob) => globRegExp(glob).test(rel)));
 }
 
@@ -92,4 +100,4 @@ function format(header, rules) {
   return lines.join('\n');
 }
 
-module.exports = { HELD, globRegExp, forFile, forText, isWide, contextOf, sessionOf, unseen, add, reset, format };
+module.exports = { HELD, BLOCKED, globRegExp, inProject, forFile, forText, isWide, contextOf, sessionOf, unseen, add, reset, format };

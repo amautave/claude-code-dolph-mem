@@ -3,15 +3,17 @@
 const fs = require('fs');
 const rules = require('./lib/rules');
 const { projectRoot } = require('./lib/project');
-const { looksLikeDecision, indexText, NUDGE } = require('./lib/capture');
+const { looksLikeDecision, looksLikeBreak, indexText, NUDGE, BREAK_NUDGE } = require('./lib/capture');
 const { approves } = require('./lib/approve');
 const recall = require('./lib/recall');
 const retire = require('./lib/retire');
 const failures = require('./lib/failures');
 const hygiene = require('./lib/hygiene');
+const enforce = require('./lib/enforce');
 
 const context = (text) => text && { additionalContext: text };
 const APPROVED = { permissionDecision: 'allow', permissionDecisionReason: 'dolph-mem updating its rules' };
+const deny = (reason) => ({ permissionDecision: 'deny', permissionDecisionReason: reason });
 
 // The tools scoped rules watch, and the input field that says what they touch.
 const TARGET = {
@@ -42,9 +44,26 @@ function userPrompt(input) {
   if (fresh.length && session) recall.add(root, session, fresh);
   const parts = [
     looksLikeDecision(prompt) && NUDGE,
+    looksLikeBreak(prompt) && BREAK_NUDGE,
     fresh.length > 0 && recall.format('dolph-mem: project rules for this prompt:', fresh),
   ];
   return context(parts.filter(Boolean).join('\n\n'));
+}
+
+// Counts a break of each rule that was already shown. Returns the warnings, and the rules this turned into blocks.
+function countBreaks(root, broken) {
+  const warnings = [];
+  const escalated = [];
+  for (const rule of broken) {
+    try {
+      const { count, blocked } = enforce.count(root, rule);
+      if (blocked) escalated.push(rule);
+      else if (count < enforce.BLOCK_AFTER) warnings.push(enforce.warning(rule, count));
+    } catch {
+      // state that cannot be written: no count, no deny
+    }
+  }
+  return { warnings, escalated };
 }
 
 function preToolUse(input) {
@@ -54,19 +73,29 @@ function preToolUse(input) {
   if (!Object.hasOwn(TARGET, tool)) return;
   const root = projectRoot(input);
   const all = rules.list(root);
+  const broken = enforce.forCall(all, root, tool, args);
+  const blocked = broken.filter((r) => r.enforce === 'block');
+  if (blocked.length) return deny(enforce.blockReason(blocked)); // needs no state
+  // Claude Code loads project-wide rules, so a subagent knows them once its session does.
+  const knows = (r) => (session && recall.isWide(r) ? recall.sessionOf(session) : session);
+  const unshown = broken.filter((r) => recall.unseen(root, knows(r), [r]).length);
+  const { warnings, escalated } = session
+    ? countBreaks(root, broken.filter((r) => !unshown.includes(r)))
+    : { warnings: [], escalated: [] };
+  if (escalated.length) return deny(enforce.blockReason(escalated));
+
   const target = args?.[TARGET[tool]];
   const found = tool === 'Bash' ? recall.forText(all, 'bash', target) : recall.forFile(all, root, target);
-  const fresh = recall.unseen(root, session, found);
-  if (!fresh.length) return;
+  const fresh = recall.unseen(root, session, [...new Set([...found, ...unshown])]);
+  const note = warnings.join('\n');
+  if (!fresh.length) return context(note);
   const what = tool === 'Bash' ? 'command' : 'file';
+  const withNote = (text) => [text, note].filter(Boolean).join('\n\n');
   // Context only arrives after the tool ran, so anything that changes things is held once. Never untracked.
   const saved = session && recall.add(root, session, fresh);
-  if (!saved || tool === 'Read') return context(recall.format(`dolph-mem: project rules for this ${what}:`, fresh));
+  if (!saved || tool === 'Read') return context(withNote(recall.format(`dolph-mem: project rules for this ${what}:`, fresh)));
   const reason = recall.format(`${recall.HELD}. Project rules apply to this ${what}:`, fresh);
-  return {
-    permissionDecision: 'deny',
-    permissionDecisionReason: `${reason}\nFollow them, then run the call again. It will not be held again this session.`,
-  };
+  return deny(withNote(`${reason}\nFollow them, then run the call again. It will not be held again this session.`));
 }
 
 function postToolUseFailure(input) {

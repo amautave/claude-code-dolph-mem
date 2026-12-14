@@ -5,8 +5,9 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 // Compared as written, never resolved: `$(…)/..` in a path would resolve to the real script and still run.
 const SKILLS = ['remember', 'retire', 'tidy'];
-const spellings = (s) => [`${ROOT}/scripts/${s}.js`, `${ROOT}/skills/${s}/../../scripts/${s}.js`];
-const SCRIPTS = ['remember', 'retire'].flatMap(spellings); // fed by a heredoc
+const spellings = (s, skill = s) => [`${ROOT}/scripts/${s}.js`, `${ROOT}/skills/${skill}/../../scripts/${s}.js`];
+// Fed by a heredoc. The remember skill also runs break.
+const SCRIPTS = [...spellings('remember'), ...spellings('retire'), ...spellings('break', 'remember')];
 const BARE = spellings('tidy').map((script) => `node "${script}"`); // takes no input
 
 function isOwnCommand(command) {

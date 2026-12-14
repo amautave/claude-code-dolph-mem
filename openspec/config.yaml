@@ -16,7 +16,7 @@ context: |
 
   Memory design (hybrid, agreed):
   - One markdown file per rule in <project>/.claude/rules/dolph/<id>.md. Native `paths:` frontmatter
-    gives folder scope; a `dolph:` frontmatter block holds id, said_by, said_at, why, until, match, enforce.
+    gives folder scope; a `dolph:` frontmatter block holds id, said_by, said_at, why, until, match, forbid, enforce.
   - Task and moment rules have `match: "prompt: <regex>"` or `"bash: <regex>"` instead of `paths` and live in
     <project>/.claude/dolph/rules/<id>.md, which Claude Code does not load; only the plugin shows them.
   - `until` is free text or `date: YYYY-MM-DD`, `merged: <branch>`, `gone: <glob>`, `exists: <glob>`. A met kind
@@ -30,7 +30,9 @@ context: |
     PreToolUse (inject scoped rules, block enforced rules), PostToolUseFailure (log failed Bash),
     PostToolUse (pair a later success with a failure),
     Stop (blocks once to turn failure->fix into a lesson).
-  - Escalation: a rule goes remind -> block after N breaks (counter in state.json).
+  - `forbid: "bash: <regex>"` or `"edit: <glob>"` names the action that breaks a rule (`match`/`paths` only say when
+    to remind). Escalation: the second break turns remind -> block. The count is in state.json (`breaks`), the
+    block is `enforce: block` in the committed rule file; only the user lifts it (save by id, `enforce: remind`).
   - New rules replace contradicting or duplicate ones; never append a contradiction. The save command refuses once
     when an active rule shares a topic word; Claude in session answers `id` (same rule), `replaces` (retire the old)
     or `distinct: yes`. Limits: rule text 400 characters; project-wide 20 rules or 4,000 characters (suggests tidy).

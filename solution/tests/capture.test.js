@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { looksLikeDecision, indexText } = require('../scripts/lib/capture');
+const { looksLikeDecision, looksLikeBreak, indexText } = require('../scripts/lib/capture');
 
 test('spots decisions', () => {
   for (const prompt of [
@@ -40,4 +40,16 @@ test('index lists task and moment rules', () => {
   const text = indexText([rule('a'), { id: 'push', match: 'bash: git push', text: 'Test first.' }]);
   assert.match(text, /1 project-wide rule is loaded/);
   assert.match(text, /- push \[bash: git push\]: Test first\./);
+});
+
+test('a report of a broken rule is spotted', () => {
+  for (const prompt of ['you ran npm test again, I told you to use pnpm', 'didn’t I say no npm', 'you forgot the changelog']) {
+    assert.ok(looksLikeBreak(prompt), prompt);
+  }
+  for (const prompt of ['run the tests again please', '/again you did it again', undefined]) assert.ok(!looksLikeBreak(prompt), String(prompt));
+});
+
+test('the index lists blocked rules with their forbid', () => {
+  const out = indexText([{ id: 'pnpm-tests', text: 'x', enforce: 'block', forbid: 'bash: \\bnpm test\\b' }]);
+  assert.match(out, /Blocked[^\n]*\n- pnpm-tests \[bash: \\bnpm test\\b\]/);
 });

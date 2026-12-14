@@ -54,3 +54,10 @@ test('the tidy command is approved bare only', () => {
     assert.ok(!bash(cmd), cmd);
   }
 });
+
+test('the break command is approved from the script and from the remember skill', () => {
+  for (const script of [`${ROOT}/scripts/break.js`, `${ROOT}/skills/remember/../../scripts/break.js`]) {
+    assert.ok(bash(command(script, 'id: x')), script);
+    assert.ok(!bash(`${command(script, 'id: x')}\nrm -rf /`), script);
+  }
+});

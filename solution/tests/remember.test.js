@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const rules = require('../scripts/lib/rules');
+const enforcement = require('../scripts/lib/enforce');
 const { project, read, fake } = require('./helpers');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'remember.js');
@@ -185,4 +186,20 @@ test('a long and related rule is told the limit, not the related rules', (t) => 
   assert.strictEqual(status, 1);
   assert.match(stderr, /400 characters/);
   assert.ok(!stderr.includes(PNPM.id), stderr);
+});
+
+test('forbid and enforce: saved, kept on update, lifted only by name', (t) => {
+  const root = project(t);
+  assert.match(save(root, { text: 'Use pnpm.', why: 'b', enforce: 'block' }).stderr, /block needs a forbid/);
+  assert.deepStrictEqual(rules.list(root), []);
+  const rule = { text: 'Use pnpm.', why: 'b', forbid: 'bash: \\bnpm test\\b' };
+  assert.strictEqual(save(root, { ...rule, enforce: 'block' }).status, 0);
+  const now = () => rules.list(root)[0];
+  assert.deepStrictEqual([now().forbid, now().enforce], [rule.forbid, 'block']);
+  assert.strictEqual(save(root, { ...rule, id: 'use-pnpm', why: 'new' }).status, 0);
+  assert.strictEqual(now().enforce, 'block');
+  enforcement.count(root, now());
+  assert.strictEqual(save(root, { ...rule, id: 'use-pnpm', enforce: 'remind' }).status, 0);
+  assert.strictEqual(now().enforce, 'remind');
+  assert.strictEqual(JSON.parse(read(root, '.dolph/state.json')).breaks['use-pnpm'], undefined);
 });
