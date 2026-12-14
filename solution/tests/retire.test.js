@@ -28,7 +28,7 @@ const branchWithWork = (root, name) => {
   git(root, 'checkout', '-q', 'main');
 };
 
-test('merged: a merge commit counts; a new, unmerged or fast-forwarded branch does not', (t) => {
+test('merged: a merge commit counts; so does a fast-forward; a new or unmerged branch does not', (t) => {
   const root = repo(t);
   git(root, 'branch', 'fresh');
   assert.strictEqual(retire.merged(root, 'fresh'), 'unmet');
@@ -39,7 +39,7 @@ test('merged: a merge commit counts; a new, unmerged or fast-forwarded branch do
   assert.strictEqual(retire.merged(root, 'redesign'), 'met');
   branchWithWork(root, 'quick');
   git(root, 'merge', '--ff-only', '-q', 'quick');
-  assert.strictEqual(retire.merged(root, 'quick'), 'unmet');
+  assert.strictEqual(retire.merged(root, 'quick'), 'met');
   assert.strictEqual(retire.merged(root, 'gone-branch'), 'not-found');
   assert.strictEqual(retire.merged(root, 'main'), 'not-found');
 });
@@ -125,4 +125,19 @@ test('a hand-named rule file is not retired over and over', (t) => {
   const root = project(t, { '.claude/rules/dolph/mine.md': '---\ndolph:\n  id: other\n  until: "date: 2000-01-01"\n---\nx\n' });
   assert.deepStrictEqual(retire.sweep(root), { retired: [], proposals: [] });
   assert.ok(!exists(root, '.claude/dolph'));
+});
+
+test('merged: a merge into the local trunk counts before it is pushed', (t) => {
+  const root = project(t);
+  const run = (...args) => require('child_process').execFileSync('git', ['-C', root, '-c', 'user.name=a', '-c', 'user.email=a@b', ...args]);
+  run('init', '-q', '-b', 'main');
+  run('commit', '-q', '--allow-empty', '-m', 'init');
+  run('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  run('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  run('checkout', '-q', '-b', 'redesign');
+  run('commit', '-q', '--allow-empty', '-m', 'work');
+  run('checkout', '-q', 'main');
+  assert.strictEqual(retire.merged(root, 'redesign'), 'unmet');
+  run('merge', '-q', '--no-ff', '-m', 'merge', 'redesign');
+  assert.strictEqual(retire.merged(root, 'redesign'), 'met');
 });

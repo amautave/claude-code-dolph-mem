@@ -22,4 +22,4 @@ description: Check the saved project rules for duplicates, contradictions and bl
    - keep as it is.
 5. Apply only what the user approves, with the dolph-mem:remember and dolph-mem:retire skills. Never edit or delete a rule file yourself.
 
-The user's own lines in `CLAUDE.md` are theirs: you may point out a duplicate, never change them.
+A `CLAUDE.md` line that repeats or contradicts a rule: propose removing or updating it, and edit it only when the user agrees.

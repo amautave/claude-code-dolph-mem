@@ -9,6 +9,7 @@ const hygiene = require('./lib/hygiene');
 const { projectRoot } = require('./lib/project');
 const { git } = require('./lib/git');
 const { parseFields } = require('./lib/fields');
+const { redactor } = require('./lib/redact');
 
 // The project's git user.name. The global name doesn't count outside a repo.
 function gitName(root) {
@@ -25,15 +26,23 @@ const filled = (value) => typeof value === 'string' && value.trim() !== '';
 const SHOWN = 5;
 
 // Never holds the new text: the rules listed are already on disk, the new one may hold a secret.
-function refusal(found) {
-  const lines = ['dolph-mem: not saved yet. These rules may be on the same topic. Judge each one:'];
+function refusal(found, own) {
+  const lines = ['dolph-mem: not saved yet. These may be on the same topic. Judge each one:'];
   for (const r of found.slice(0, SHOWN)) lines.push(`- ${r.id}: ${r.text.replace(/\s+/g, ' ')}`);
   if (found.length > SHOWN) lines.push(`- ...and ${found.length - SHOWN} more related rules`);
+  for (const l of own.slice(0, SHOWN)) lines.push(`- ${l.id}: ${l.text}`);
+  if (own.length > SHOWN) lines.push(`- ...and ${own.length - SHOWN} more related CLAUDE.md lines`);
+  if (own.length) {
+    lines.push(
+      'A CLAUDE.md line that says the same or the opposite must not stay beside the new rule: remove it with Edit',
+      '(the user approves the edit). If it says the opposite and the user did not say they are changing it, ask first.',
+    );
+  }
   lines.push(
     'Then run the save again with one of:',
     '- id: <id>          the same rule, updated',
     '- replaces: <id>    the new rule replaces it (duplicate or contradiction), repeat for each',
-    '- distinct: yes     every listed rule is about something else',
+    '- distinct: yes     everything still listed is about something else',
   );
   return lines.join('\n');
 }
@@ -60,7 +69,9 @@ function run() {
   }
   if (distinct !== 'yes') {
     const found = hygiene.related(all, text, [id, ...replaces]);
-    if (found.length) throw new Error(refusal(found));
+    const own = hygiene.related(hygiene.instructionLines(root), text);
+    // CLAUDE.md is not a stored file, so its lines are masked before they are printed.
+    if (found.length || own.length) throw new Error(redactor(root)(refusal(found, own)));
   }
   const saved = rules.save(root, {
     id,

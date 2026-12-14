@@ -203,3 +203,15 @@ test('forbid and enforce: saved, kept on update, lifted only by name', (t) => {
   assert.strictEqual(now().enforce, 'remind');
   assert.strictEqual(JSON.parse(read(root, '.dolph/state.json')).breaks['use-pnpm'], undefined);
 });
+
+test('a CLAUDE.md line on the same topic holds the save and is left alone', (t) => {
+  const own = `# Setup\n\n- Use npm for installs, token ${fake.github}\n\n\`\`\`\nnpm ci\n\`\`\`\n`;
+  const root = project(t, { 'CLAUDE.md': own });
+  const input = { text: 'Use pnpm for installs, never npm', why: 'lockfile' };
+  const refused = save(root, input);
+  assert.strictEqual(refused.status, 1);
+  assert.match(refused.stderr, /CLAUDE\.md:3: Use npm for installs/);
+  assert.ok(!refused.stderr.includes(fake.github) && !refused.stderr.includes('CLAUDE.md:6'));
+  assert.strictEqual(save(root, { ...input, distinct: 'yes' }).status, 0);
+  assert.strictEqual(read(root, 'CLAUDE.md'), own);
+});

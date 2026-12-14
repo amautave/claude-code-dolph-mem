@@ -1,5 +1,7 @@
 'use strict';
 // Plain string checks that find rules worth a second look. Claude judges them: nothing here decides.
+const fs = require('fs');
+const path = require('path');
 const { MAX_TEXT } = require('./rules');
 const { isWide } = require('./recall');
 
@@ -50,6 +52,25 @@ function pairs(all) {
   return found.sort((x, y) => y.count - x.count); // stable: ties stay in id order
 }
 
+// The user's own instruction lines, to be compared like rules. Read only: headings, code blocks and comments left out.
+const INSTRUCTIONS = ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'];
+function instructionLines(root) {
+  return INSTRUCTIONS.flatMap((file) => {
+    let content;
+    try {
+      content = fs.readFileSync(path.join(root, file), 'utf8');
+    } catch {
+      return [];
+    }
+    // Blanked, not cut, so line numbers stay true.
+    const prose = content.replace(/```[\s\S]*?```|<!--[\s\S]*?-->/g, (block) => block.replace(/[^\n]/g, ''));
+    return prose
+      .split('\n')
+      .map((line, i) => ({ id: `${file}:${i + 1}`, text: line.trim().replace(/^([-*+]|\d+\.)\s+/, '') }))
+      .filter((line) => line.text && !line.text.startsWith('#'));
+  });
+}
+
 // Project-wide rules load in every session. Empty string while within the limits.
 function totals(all) {
   const wide = all.filter(isWide);
@@ -63,4 +84,4 @@ function sizeNote(all) {
   return over && `${over} Suggest /dolph-mem:tidy to the user.`;
 }
 
-module.exports = { words, related, pairs, totals, sizeNote, MAX_TEXT, MAX_WIDE_RULES, MAX_WIDE_CHARS };
+module.exports = { words, related, pairs, instructionLines, totals, sizeNote, MAX_TEXT, MAX_WIDE_RULES, MAX_WIDE_CHARS };

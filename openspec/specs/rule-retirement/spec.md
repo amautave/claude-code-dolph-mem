@@ -30,10 +30,18 @@ At SessionStart the plugin SHALL check each rule's checkable `until` (`date:`, `
 - **THEN** no rule file changes and the hook output holds no retirement or proposal text
 
 ### Requirement: Merged branch check
-A `merged: <branch>` condition SHALL be met when the branch, local or `origin/<branch>`, has been merged into the default branch by a merge commit. A branch with no commits of its own SHALL NOT count as merged. The check SHALL use only local git data.
+A `merged: <branch>` condition SHALL be met when the branch, local or `origin/<branch>`, has been merged into the default branch (`origin`'s or the local one) by a merge commit, or a local branch with commits of its own, as its reflog shows, has been fast-forwarded into it. A branch with no commits of its own SHALL NOT count as merged. The check SHALL use only local git data.
 
 #### Scenario: Merged by merge commit
 - **WHEN** a rule has `until: "merged: redesign"` and `redesign` was merged into `main` with a merge commit
+- **THEN** the rule is retired at SessionStart
+
+#### Scenario: Fast-forwarded
+- **WHEN** commits were made on `redesign` and `main` was fast-forwarded to it
+- **THEN** the rule is retired at SessionStart
+
+#### Scenario: Merged but not pushed
+- **WHEN** `redesign` was merged into the local `main`, which is ahead of `origin/main`
 - **THEN** the rule is retired at SessionStart
 
 #### Scenario: Branch just created

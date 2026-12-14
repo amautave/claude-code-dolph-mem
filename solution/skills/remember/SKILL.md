@@ -19,6 +19,7 @@ Save it now, in this session.
    - Same rule: pass its `id` to update it instead of adding a second one. An update replaces the whole rule, so send every field again.
    - Duplicate or contradiction: pass `replaces: <id>` (repeat the line for each). The old rule is retired.
    - A contradiction: ask the user whether to replace the old rule, and save nothing until they answer. Skip the question only when their message itself shows they are changing it ("from now on", "instead", "not yarn any more"). A new instruction that never mentions the old choice is not enough. Never leave two active rules that conflict.
+   - `CLAUDE.md` counts too. A line there that says the same or the opposite must not stay beside the rule: remove that line (or bring it up to date and save no rule) with Edit, and tell the user. For an opposite, ask first as above.
 6. `until`: only when the user names an end to the rule. Use a checkable kind when the end can be checked that way, so the plugin retires the rule by itself:
    - `date: 2027-01-31`: the rule holds through that day.
    - `merged: <branch>`: the branch is merged into the default branch with a merge commit.
@@ -53,11 +54,11 @@ Instead of `paths`, a task rule has a line like `match: prompt: migration|schema
 
 ## When the save lists related rules
 
-Nothing was saved. Judge each listed rule, then run the command again with:
+Nothing was saved. Entries such as `CLAUDE.md:12` are the user's own lines: handle them as in step 5 (they take no `replaces`). Judge each listed entry, then run the command again with:
 
 - `id: <id>`: it is the same rule, updated.
 - `replaces: <id>`: the new rule makes it a duplicate or contradicts it. Repeat for each. For a contradiction, ask the user first, as in step 5.
-- `distinct: yes`: only when every listed rule is about something else. It can go with `replaces` when some are replaced and the rest differ.
+- `distinct: yes`: only when every entry still listed is about something else. It can go with `replaces` when some are replaced and the rest differ.
 
 ## Lessons from a failure
 

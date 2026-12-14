@@ -66,6 +66,13 @@ function hits(glob, files) {
 // The walk skips dot folders and node_modules, so it can't say those are empty.
 const canMiss = (list, glob) => list.complete && !(list.walked && /(^|\/)(\.(?!\/)|node_modules)/.test(glob));
 
+// Whether the branch's reflog shows `tip` was made on it.
+// shortcut: the reflog is local, and a rebased tip is not counted; store the tip at save time if that matters.
+const workedOn = (root, name, tip) =>
+  git(root, 'log', '-g', '--format=%H %gs', `refs/heads/${name}`, '--')
+    .split('\n')
+    .some((entry) => entry.startsWith(`${tip} `) && /^\S+ (commit|cherry-pick|revert)\b|Merge made by/.test(entry));
+
 // 'met', 'unmet', 'unknown' (can't check) or 'not-found' (no such branch).
 function merged(root, branch) {
   const ask = (...args) => {
@@ -79,16 +86,26 @@ function merged(root, branch) {
   try {
     git(root, 'rev-parse', '--git-dir');
     const origin = ask('symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD');
-    const base = origin || ['main', 'master'].find((b) => ask('rev-parse', '--verify', '--quiet', `refs/heads/${b}`)) || 'HEAD';
+    const short = (ref) => ref.replace(/^refs\/(remotes\/origin|heads)\//, '');
+    const has = (ref) => ask('rev-parse', '--verify', '--quiet', ref);
+    // The local trunk as well as origin's: a merge not pushed yet counts.
+    const trunk = (origin ? [short(origin)] : ['main', 'master']).find((b) => has(`refs/heads/${b}`));
+    const bases = [origin, trunk && `refs/heads/${trunk}`].filter(Boolean);
+    if (!bases.length) bases.push('HEAD');
     const name = branch.replace(/^origin\//, '');
-    if (name === base.replace(/^refs\/remotes\/origin\//, '')) return 'not-found'; // merged into itself means nothing
+    if (bases.some((base) => short(base) === name)) return 'not-found'; // merged into itself means nothing
     const tip =
       ask('rev-parse', '--verify', '--quiet', `refs/heads/${name}^{commit}`) ||
       ask('rev-parse', '--verify', '--quiet', `refs/remotes/origin/${name}^{commit}`);
     if (!tip) return 'not-found';
-    if (!ask('merge-base', '--is-ancestor', tip, base)) return 'unmet';
-    // A branch with no commits of its own sits on the base's first-parent line.
-    return git(root, 'rev-list', '--first-parent', base).split('\n').includes(tip) ? 'unmet' : 'met';
+    const into = (base) => {
+      if (!ask('merge-base', '--is-ancestor', tip, base)) return false;
+      // Off the first-parent line: a merge commit brought it in.
+      if (!git(root, 'rev-list', '--first-parent', base).split('\n').includes(tip)) return true;
+      // On it: fast-forwarded, or a branch with no commits of its own. HEAD may be the branch itself.
+      return base !== 'HEAD' && has(`refs/heads/${name}`) && workedOn(root, name, tip);
+    };
+    return bases.some(into) ? 'met' : 'unmet';
   } catch {
     return 'unknown';
   }

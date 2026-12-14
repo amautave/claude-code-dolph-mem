@@ -61,7 +61,7 @@ Everything stays inside your project.
 | `.claude/dolph/retired/<id>.md` | Retired rules, with when and why | committed | nothing |
 | `.dolph/state.json` | Failed commands and their fixes, break counts, kept proposals, rules already shown | ignored (`.dolph/.gitignore` holds `*`) | the plugin |
 
-It never writes your `CLAUDE.md`.
+The plugin never writes your `CLAUDE.md`. When a new rule repeats or contradicts a line there, Claude is told to fix that line with a normal edit, which you approve.
 
 To remove all memory, delete `.claude/rules/dolph/`, `.claude/dolph/` and `.dolph/`. To bring back a retired rule, move its file back.
 
@@ -93,7 +93,7 @@ Don't edit the legacy checkout.
 | `forbid` | The action that breaks the rule: `bash: <regex>` or `edit: <glob>`. |
 | `enforce` | `remind`, or `block` after two breaks. |
 
-A rule with neither `paths` nor `match` applies to the whole project. `merged:` needs a merge commit.
+A rule with neither `paths` nor `match` applies to the whole project. `merged:` sees merge commits, and fast-forwards of a branch committed to in this clone; a squash or rebase merge is only raised with you once the branch is deleted.
 
 ## Skills
 
@@ -167,7 +167,7 @@ node --test solution/tests/*.test.js
 - Matching is by glob and regex, plus the model for task rules and lessons when model assist is on. A blocked command can be reached another way, for example from inside a script.
 - Secret masking knows `.env` values and known shapes. A secret of an unknown shape that is in no `.env` file is not recognized, nor is an encoded one.
 - A subagent gets task (`match: prompt:`) rules through two hooks that share no id: two subagents of one type started together can swap rules.
-- "Same topic" means a shared word; Claude judges from there. It never changes your own lines in `CLAUDE.md`.
+- "Same topic" means a shared word; Claude judges from there. Lines in `CLAUDE.md` are compared the same way.
 
 ## Beyond the six jobs
 

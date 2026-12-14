@@ -37,6 +37,13 @@ When the save command gets a rule whose text shares a topic word with an active 
 - **WHEN** a save is refused with related rules
 - **THEN** the output does not repeat the new rule's text
 
+### Requirement: CLAUDE.md lines are checked too
+The save and tidy commands SHALL compare rule text with the lines of the project's `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`, leaving out headings, code blocks and comments, and SHALL mask secrets in every line they print. The plugin SHALL NOT write those files; the skills tell Claude to remove or update a repeating or contradicting line with an edit the user approves.
+
+#### Scenario: Contradicting line
+- **WHEN** `CLAUDE.md` says "Use npm" and a rule "Use pnpm, never npm" is saved without `distinct`
+- **THEN** nothing is saved, the output names the line, and `CLAUDE.md` is unchanged
+
 ### Requirement: Update skips the check against itself
 When the input carries an `id`, the save command SHALL look for related rules only among the other active rules.
 
