@@ -10,7 +10,7 @@ const sources = fs
   .filter((f) => f.endsWith('.js'))
   .map((f) => [f.split(path.sep).join('/'), fs.readFileSync(path.join(SCRIPTS, f), 'utf8')]);
 
-const offenders = (pattern, except) => sources.filter(([f, src]) => f !== except && pattern.test(src)).map(([f]) => f);
+const offenders = (pattern, ...except) => sources.filter(([f, src]) => !except.includes(f) && pattern.test(src)).map(([f]) => f);
 
 test('only lib/write.js changes files', () => {
   const writes =
@@ -18,11 +18,16 @@ test('only lib/write.js changes files', () => {
   assert.deepStrictEqual(offenders(writes, 'lib/write.js'), []);
   // Ways round the check above: pulling functions out of fs, or running a shell.
   assert.deepStrictEqual(offenders(/\}\s*=\s*require\(['"](?:node:)?fs/), []);
-  // lib/git.js may run one program, git, to read local repository data.
-  assert.deepStrictEqual(offenders(/child_process/, 'lib/git.js'), []);
-  const [, git] = sources.find(([f]) => f === 'lib/git.js');
-  assert.strictEqual(git.match(/\b(?:exec|execFile|spawn|fork)(?:Sync)?\(/g).length, 1);
-  assert.match(git, /execFileSync\('git', \['-C', root, \.\.\.args\]/);
+});
+
+test('only git and the model call start a program', () => {
+  assert.deepStrictEqual(offenders(/child_process/, 'lib/git.js', 'lib/model.js'), []);
+  const allowed = { 'lib/git.js': /execFileSync\('git', \['-C', root, \.\.\.args\]/, 'lib/model.js': /execFileSync\('claude', ARGS,/ };
+  for (const [file, call] of Object.entries(allowed)) {
+    const [, src] = sources.find(([f]) => f === file);
+    assert.strictEqual(src.match(/\b(?:exec|execFile|spawn|fork)(?:Sync)?\(/g).length, 1);
+    assert.match(src, call);
+  }
 });
 
 test('no script uses the network', () => {

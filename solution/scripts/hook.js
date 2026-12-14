@@ -10,6 +10,7 @@ const retire = require('./lib/retire');
 const failures = require('./lib/failures');
 const hygiene = require('./lib/hygiene');
 const enforce = require('./lib/enforce');
+const model = require('./lib/model');
 const { sweep } = require('./lib/sweep');
 const { redactor } = require('./lib/redact');
 const { isMemoryPath } = require('./lib/write');
@@ -49,12 +50,25 @@ function sessionStart(input) {
   return context([indexText(all), report, hygiene.sizeNote(all), note].filter(Boolean).join('\n\n'));
 }
 
+// Task rules the model says fit a prompt that no pattern matched.
+function judged(root, session, all, prompt) {
+  const open = recall.unseen(root, session, all.filter((r) => r.match?.startsWith('prompt:')));
+  const ids = model.pick(
+    root,
+    `Which project rules apply to this request?\nRequest: ${prompt}`,
+    open.map((r) => [r.id, `${r.text} (when: ${r.match})`]),
+  );
+  return open.filter((r) => ids?.includes(r.id));
+}
+
 function userPrompt(input) {
   const { prompt, session_id: session } = input;
   const root = projectRoot(input);
   const all = rules.list(root);
+  const matched = recall.forText(all, 'prompt', prompt);
+  const tasks = matched.length ? matched : judged(root, session, all, prompt);
   // Untracked, project-wide rules would repeat on every prompt.
-  const found = [...recall.forText(all, 'prompt', prompt), ...(session ? all.filter(recall.isWide) : [])];
+  const found = [...tasks, ...(session ? all.filter(recall.isWide) : [])];
   const fresh = recall.unseen(root, session, found);
   if (fresh.length && session) recall.add(root, session, fresh);
   const parts = [
@@ -227,6 +241,7 @@ function debug(msg) {
 }
 
 try {
+  if (process.env.DOLPH_CHILD) process.exit(0); // inside the plugin's own model call
   const event = process.argv[2];
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
   debug(event);

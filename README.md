@@ -121,23 +121,38 @@ Beyond that:
 - Stored files are checked again at session start and at the end of each reply, so a secret added some other way (`echo >>`) is masked then.
 - Text the hooks send to Claude is masked too.
 
-**Network.** None. The only program the plugin runs is your local `git`.
+**Network.** None of its own. The plugin runs your local `git`, and your `claude` only if you turn on model assist.
 
-**Model calls.** None of its own. Claude writes memories during your session.
+**Model calls.** None by default: Claude writes memories during your session.
+
+**Model assist (optional).** Off by default. To turn it on, set `DOLPH_MODEL` to `1`, for example in the project's `.claude/settings.json`:
+
+```json
+{ "env": { "DOLPH_MODEL": "1" } }
+```
+
+The plugin then calls a model through your own `claude`, with your login, using Claude Haiku (`--model haiku`):
+
+| When | What is sent | What the answer does |
+|---|---|---|
+| A message matches no `match: prompt:` pattern and a task rule has not been shown yet | Your message; the id, text and pattern of each such rule | Adds the rules it picks |
+| A reply ends with new failure and fix pairs | Up to 5 pairs: failed command, error line, command that worked | Offers only the pairs it picks |
+
+The text is masked like everything else. The call has no tools, saves no session, skips your hooks, plugins and MCP servers (hooks set by an administrator still run), and is given up after 10 seconds, leaving the plugin as if it were off. It adds about 2 seconds to such a message and counts against your Claude usage.
 
 ## How it works
 
 | Hook | What it does |
 |---|---|
 | `SessionStart` | Masks secrets in stored files, retires met rules, lists what to ask you about, shows an index of rules. |
-| `UserPromptSubmit` | Shows task rules that match; nudges Claude when a message sounds like a decision or a repeat offence. |
+| `UserPromptSubmit` | Shows task rules that match; with model assist on, also those the model judges fit when no pattern matches. Nudges Claude when a message sounds like a decision or a repeat offence. |
 | `PreToolUse` | Shows folder and command rules; denies blocked actions. The first time a rule applies to a change or a command, the call is held once so Claude reads the rule first. |
 | `PostToolUseFailure` | Logs a failed Bash command. |
 | `PostToolUse` | Pairs a later success with that failure; logs a failure hidden by `\| tail`, `\| head` or `\| tee`. |
 | `SubagentStart` | Gives a subagent the task rules that its task matches. |
-| `Stop` | Masks secrets in stored files; asks once for a lesson from a new failure and fix, or for a command that failed 3 times. |
+| `Stop` | Masks secrets in stored files; asks once for a lesson from a new failure and fix, or for a command that failed 3 times. With model assist on, offers only the fix pairs the model says show how the project works. |
 
-Each hook is `node scripts/hook.js <event>` with a 10 second timeout. A hook that hits an error stays silent and lets the session go on.
+Each hook is `node scripts/hook.js <event>` with a 10 second timeout (`UserPromptSubmit` 15, `Stop` 30, for model assist). A hook that hits an error stays silent and lets the session go on.
 
 ## Tests
 
@@ -149,7 +164,7 @@ node --test solution/tests/*.test.js
 
 - Rule text is at most 400 characters. Past 20 project-wide rules or 4,000 characters of them, it suggests tidying.
 - The failure log keeps the last 50 commands. Only `Bash` failures are learned from. Behind `| tail`, `| head` or `| tee` a failure is seen only if the output holds `ELIFECYCLE`, `npm error`, `npm ERR!`, `command not found` or a Python traceback; other pipes hide it.
-- Matching is by glob and regex. A blocked command can be reached another way, for example from inside a script.
+- Matching is by glob and regex, plus the model for task rules and lessons when model assist is on. A blocked command can be reached another way, for example from inside a script.
 - Secret masking knows `.env` values and known shapes. A secret of an unknown shape that is in no `.env` file is not recognized, nor is an encoded one.
 - A subagent gets task (`match: prompt:`) rules through two hooks that share no id: two subagents of one type started together can swap rules.
 - "Same topic" means a shared word; Claude judges from there. It never changes your own lines in `CLAUDE.md`.
